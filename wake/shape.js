@@ -93,6 +93,53 @@
   const WAVE_SPEED  = 0.85;  // phase advance per second
   const WAVE_SPHERE = 0.30;  // how much sphere shading is kept under it
 
+  // ---- drag to spin --------------------------------------------------------
+  // Grab the field and it turns on its vertical axis, the way the orb globe
+  // does. Let go mid-drag and it carries on and slows to rest, so a flick
+  // throws it rather than stopping dead under your finger.
+  const DRAG_K    = 0.006;  // radians of turn per pixel dragged
+  const FLING     = 0.75;   // how much of the release speed is kept
+  const FLING_MAX = 7.0;    // rad/s — a cap, or a fast flick blurs it
+  const FLING_DRAG = 1.7;   // how quickly the throw bleeds off
+  const FLING_STOP = 0.015; // rad/s below which it is parked
+
+  let drag = 0, fling = 0, dragging = false;
+  let grabX = 0, grabT = 0, grabVel = 0;
+
+  function bindDrag() {
+    const el = document.querySelector(".asc");
+    if (!el) return false;
+    el.addEventListener("pointerdown", function (e) {
+      dragging = true; fling = 0; grabVel = 0;
+      grabX = e.clientX; grabT = performance.now();
+      if (el.setPointerCapture) { try { el.setPointerCapture(e.pointerId); } catch (_) {} }
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (!dragging) return;
+      const now = performance.now();
+      const dx = e.clientX - grabX;
+      const dt = Math.max(0.008, (now - grabT) / 1000);
+      drag += dx * DRAG_K;
+      // Smoothed, because one stray sample at the moment of release decides
+      // the whole throw otherwise.
+      grabVel = grabVel * 0.6 + (dx * DRAG_K / dt) * 0.4;
+      grabX = e.clientX; grabT = now;
+    });
+    function release() {
+      if (!dragging) return;
+      dragging = false;
+      fling = Math.max(-FLING_MAX, Math.min(FLING_MAX, grabVel * FLING));
+    }
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointercancel", release);
+    return true;
+  }
+  // The canvas is the React bundle's, and it is not there when this runs.
+  if (!bindDrag()) {
+    const watch = new MutationObserver(function () { if (bindDrag()) watch.disconnect(); });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
   // Angles are accumulated rather than read off the clock, so the motion can
   // be slowed to a stop and picked up again from where it left off.
   let spin = 0, spinCos = 1, spinSin = 0;
@@ -121,9 +168,21 @@
     const dt = lastTick ? Math.min(0.05, (now - lastTick) / 1000) : 0;
     lastTick = now;
     const ease = 1 - Math.min(1, Math.max(0, near || 0));
-    spin += SPIN * dt * ease;
+    // The globe's own slow turn. The wave has none of its own — it only
+    // turns when you turn it — so this is kept to the shape that wants it.
+    if (shapeNow() === "globe") spin += SPIN * dt * ease;
     wavePhase += WAVE_SPEED * dt * ease;
-    spinCos = Math.cos(spin); spinSin = Math.sin(spin);
+
+    // The throw, bleeding off. Not eased by `near` like the rest: a flick
+    // should finish even with the pointer resting in the field.
+    if (!dragging && fling !== 0) {
+      drag += fling * dt;
+      fling *= Math.exp(-FLING_DRAG * dt);
+      if (Math.abs(fling) < FLING_STOP) fling = 0;
+    }
+
+    const turn = spin + drag;
+    spinCos = Math.cos(turn); spinSin = Math.sin(turn);
   }
 
   // Dot radius multiplier at a point, 0..1. Flat for every shape but the
@@ -138,10 +197,16 @@
 
     if (shape === "wave") {
       const t = wavePhase, nzw = Math.sqrt(1 - rr);
-      const f = Math.sin(nx * 1.7 + t * 0.90)
+      // Read on the sphere's OWN surface, turned by the drag, so the field
+      // rolls round with it instead of sitting still while the ball turns
+      // underneath. The breathing term stays in screen space: it is the
+      // whole field pulsing, not something painted on the surface.
+      const lx = nx * spinCos + nzw * spinSin;
+      const lz = -nx * spinSin + nzw * spinCos;
+      const f = Math.sin(lx * 1.7 + t * 0.90)
               + Math.sin(ny * 2.1 - t * 0.70) * 0.9
-              + Math.sin((nx + ny) * 1.3 + t * 1.10) * 0.8
-              + Math.sin((nx - ny) * 1.9 - t * 0.55) * 0.7
+              + Math.sin((lx + ny) * 1.3 + t * 1.10) * 0.8
+              + Math.sin((lx - lz) * 1.9 - t * 0.55) * 0.7
               + Math.sin(Math.sqrt(rr) * 2.2 - t * 1.30) * 0.9;  // breathes
       // Dividing by the theoretical maximum was wrong: a sum of sinusoids
       // almost never reaches its extremes, so the field bunched around its
@@ -302,7 +367,14 @@
     tick,
     scaleAt,
     // Both of these keep the frame loop running when nothing is hovered.
-    spinning: () => shapeNow() === "globe" || shapeNow() === "wave",
+    // Also true while it is being dragged or still coasting, so a throw
+    // finishes even on a shape that would otherwise be sitting still.
+    spinning: () => shapeNow() === "globe" || shapeNow() === "wave"
+      || dragging || fling !== 0,
+    // Where the field is pointed, and how fast it is still coasting. The
+    // wave animates on its own, so the rendering can never tell you whether
+    // a throw has finished — this can.
+    turn: () => ({ angle: spin + drag, coasting: fling, held: dragging }),
     // controls.js calls this when the circleSize dial moves, before it asks
     // ascii-wake to rebuild the grid against the new stencil.
     redraw: draw,
