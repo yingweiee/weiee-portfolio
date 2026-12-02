@@ -7,9 +7,6 @@
  *                 size; it no longer tapers with how much of the shape
  *                 covers a given cell
  *    spacing      the clear gap between neighbouring dots, in css px
- *    bubbleSize   the bubble's radius in css px — an absolute size, not
- *                 a multiple of the dot it grew out of
- *    mode         which of three ways the rest of the grid answers
  *
  *  spacing is a gap, not a cell size, so the grid is derived from the two
  *  together: one cell is a dot across plus a gap. Change the dot size and the
@@ -27,9 +24,7 @@
   // dotSize and spacing are both css px: a dot's radius, and the clear gap
   // between neighbouring dots.
   const DEFAULTS = { shape: "wave",
-                     circleSize: 0.32, spacing: 5, dotSize: 3.5,
-                     bubbleSize: 61, texture: "lines", lineWidth: 0.85,
-                     imageSpacing: 0.15, dotZoom: 1.35, mode: "dock" };
+                     circleSize: 0.32, spacing: 5, dotSize: 3.5, texture: "lines", lineWidth: 0.85, dotZoom: 1.35 };
   let values = Object.assign({}, DEFAULTS);
 
   // The piece reads these every frame. It runs fine with no panel at all —
@@ -48,25 +43,19 @@
     ? window.ASCIIStage.w / window.ASCIIStage.max : 1;
 
   window.ASCIIControls = {
-    mode: () => values.mode,
     shape: () => values.shape,
     circle: () => values.circleSize,
     spacing: () => (2 * values.dotSize + values.spacing) * stageScale()
                    / COLUMN_PITCH,
     dotRadius: () => Math.max(0.5, values.dotSize * stageScale()),
-    bubbleRadius: () => values.bubbleSize * stageScale(),
     // Whether a dot is one filled disc ("solid") or hatched with straight
     // vertical strokes ("lines", as a receipt printer lays ink). The hatch
     // needs room — under about 1.3px of radius a dot has none and is drawn
     // solid regardless.
     texture: () => values.texture,
     lineWidth: () => values.lineWidth,
-    // The clear gap between the strokes inside a hovered bead, in css px —
-    // a gap, not a pitch, so opening it moves the strokes apart and never
-    // makes them any thicker.
-    imageSpacing: () => values.imageSpacing,
-    // How far every dot in the figure swells while a bubble is up. The dots
-    // grow; their positions do not, so the circle keeps its size.
+    // How far every dot in the figure swells while the pointer is in it.
+    // The dots grow; their positions do not, so the circle keeps its size.
     dotZoom: () => values.dotZoom
   };
 
@@ -106,23 +95,12 @@
                                                           // fit inside the edge
       dotSize:    [DEFAULTS.dotSize,    1,    28,  0.1],   // css px radius
       spacing:    [DEFAULTS.spacing,    0,    48,  0.5],   // css px of clear gap
-      bubbleSize: [DEFAULTS.bubbleSize, 10,   220, 1],     // css px radius
       texture: { type: "select", default: DEFAULTS.texture,
                  options: ["solid", "lines"] },
       lineWidth:  [DEFAULTS.lineWidth,  0.2,  3,   0.05],  // css px. Stops
                                                            // at 3 because the
                                                            // pitch caps it there
-      imageSpacing: [DEFAULTS.imageSpacing, 0, 8, 0.05],   // css px of clear
-                                                           // gap between a
-                                                           // bead's strokes
-      dotZoom:    [DEFAULTS.dotZoom,    1,    2.5, 0.05],  // swell on hover
-      mode: {
-        type: "select",
-        default: DEFAULTS.mode,
-        // Short labels: the panel clips anything longer. What each one does
-        // is documented beside the maths in bubbles.js.
-        options: ["surface", "dock", "recede"]
-      }
+      dotZoom:    [DEFAULTS.dotZoom,    1,    2.5, 0.05]   // swell on hover
     });
 
     // Handy from the console: ASCIIControls.dials.setValue('spacing', 9)

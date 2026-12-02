@@ -1,0 +1,447 @@
+/* ==========================================================================
+   wei-ee ying — index (v2)
+
+   A dark, monospace index you drive from the keyboard. Nothing here is
+   shared with v1: that site is warm paper, an italic serif and one framed
+   picture at a time, and this is meant to be its opposite — the whole body
+   of work as text, dense and immediate, with the pictures summoned rather
+   than shown.
+
+   One face (the system's own monospace, nothing downloaded), one ground,
+   one ink, and a single accent that belongs to the work rather than to the
+   page: each project carries its own brand colour and that is the only
+   colour on screen until something is opened.
+   ========================================================================== */
+
+:root {
+  /* ---------------------------------------------------------------- color */
+  /* Not black. A true #000 ground makes the ink glare and every edge ring on
+     an OLED; a few points up reads as black and stays calm. */
+  --ground:      #0b0b0c;
+  --ground-lift: #161618;   /* a row under the cursor, the viewer's chrome */
+  --rule:        #232327;
+
+  --ink:         #e9e7e2;   /* the thing you are reading */
+  --ink-dim:     #8a867e;   /* structure: columns, counts, hints */
+  --ink-faint:   #56534d;   /* present but not for reading */
+
+  /* Set per row from the work's own brand colour; this is only the fallback
+     for chrome that belongs to no particular work. */
+  --accent:      var(--ink-dim);
+
+  /* ----------------------------------------------------------- typography */
+  /* The system's own monospace. An index is a table, and a table wants the
+     columns to line up without being told to. */
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  --text:       13px;
+  --text-small: 12px;
+  --text-micro: 11px;
+  --lead:       1.55;
+  --track:      0.02em;
+
+  /* ---------------------------------------------------------------- space */
+  --gutter:  clamp(20px, 4vw, 40px);
+  --row-y:   9px;
+  --bar-y:   16px;
+  --measure: 940px;
+
+  /* --------------------------------------------------------------- motion */
+  /* Short. The point of a keyboard index is that it keeps up with you, so
+     nothing may take long enough to be waited on. */
+  --fast: 90ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { height: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 var(--text)/var(--lead) var(--mono);
+  letter-spacing: var(--track);
+  -webkit-font-smoothing: antialiased;
+  /* The index is driven from the keyboard, and a stray text selection from a
+     double-click is only ever noise. The copy in the open row opts back in. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dim { color: var(--ink-dim); }
+
+.u-sr {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------- bars */
+/* The top and bottom lines of the page. Both are quiet: the index is the
+   content and these only say where you are and what the keys do. */
+.bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gutter);
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
+  padding: var(--bar-y) var(--gutter);
+  font-size: var(--text-small);
+}
+
+.bar--top { border-bottom: 1px solid var(--rule); }
+.bar--foot {
+  border-top: 1px solid var(--rule);
+  margin-top: auto;      /* the foot sits at the bottom on a short index */
+}
+
+.bar__name {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: 400;
+  letter-spacing: var(--track);
+  color: var(--ink);
+}
+
+.bar__meta { display: flex; gap: 10px; margin: 0; color: var(--ink-dim); }
+
+/* ------------------------------------------------------------------ sheet */
+.sheet {
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
+  padding: 24px var(--gutter) 40px;
+}
+
+/* ----------------------------------------------------------------- filter */
+/* Hidden until `/`. It looks like a prompt because that is what it is — a
+   slash and a caret — but it filters as you type rather than waiting on a
+   return, so it is never a command you can get wrong. */
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 14px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* `hidden` has to be said again: the UA rule that honours the attribute is
+   `display: none` at the same weight as the class above, and an author rule
+   wins a tie. Without this the filter sits open on a page nobody has typed
+   into yet. */
+.find[hidden] { display: none; }
+
+.find__slash { color: var(--ink-faint); }
+
+.find__input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  caret-color: var(--ink);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.find__input::placeholder { color: var(--ink-faint); }
+.find__input:focus { outline: none; }
+
+.find__hits { font-size: var(--text-micro); white-space: nowrap; }
+
+/* ------------------------------------------------------------------- list */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.list:focus { outline: none; }
+.list:focus-visible { outline: none; }
+
+/* A row is a table line: number, title, discipline, frame count, and the
+   work's own colour as a dot at the end. The columns are fixed so the eye
+   can run down any one of them; on a narrow screen they collapse (below). */
+.row {
+  display: grid;
+  grid-template-columns: 2.5ch 1fr 16ch 9ch 1ch;
+  align-items: baseline;
+  gap: 0 clamp(12px, 2.5vw, 28px);
+  padding: var(--row-y) 10px;
+  margin-inline: -10px;      /* the hover block bleeds past the text */
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease),
+              color var(--fast) var(--ease);
+}
+
+.row__n     { color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.row__title { color: var(--ink); }
+.row__kind  { color: var(--ink-dim); }
+.row__count { color: var(--ink-faint); font-size: var(--text-micro);
+              font-variant-numeric: tabular-nums; }
+
+/* The only colour on the resting page, and it is the work's, not the site's. */
+.row__dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.55;
+  transition: opacity var(--fast) var(--ease);
+  justify-self: end;
+  align-self: center;
+}
+
+.row:hover { background: var(--ground-lift); }
+
+/* Selected, which here means "where the keyboard is". It is a state the
+   pointer can also put you in, so it has to read clearly without a focus
+   ring — the list itself holds focus, not the row. */
+.row[aria-selected="true"] {
+  background: var(--ground-lift);
+}
+.row[aria-selected="true"] .row__n     { color: var(--accent); }
+.row[aria-selected="true"] .row__kind  { color: var(--ink); }
+.row[aria-selected="true"] .row__dot   { opacity: 1; }
+
+/* The caret. Drawn rather than written into the row's text so it cannot be
+   copied, searched or read out, and so it can sit in the margin. */
+.row { position: relative; }
+
+.row[aria-selected="true"]::before {
+  content: "›";
+  position: absolute;
+  left: -4px;
+  top: var(--row-y);
+  color: var(--accent);
+}
+
+/* The description, under the selected row only. The index stays an index —
+   this is the one place prose is allowed, and it is one row's worth. */
+.detail {
+  display: grid;
+  grid-template-columns: 2.5ch 1fr;
+  gap: 0 clamp(12px, 2.5vw, 28px);
+  padding: 2px 10px 16px;
+  margin-inline: -10px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.detail__body {
+  grid-column: 2;
+  max-width: 62ch;
+  margin: 0 0 10px;
+  color: var(--ink-dim);
+}
+
+.detail__links {
+  grid-column: 2;
+  display: flex;
+  gap: 18px;
+  font-size: var(--text-micro);
+}
+
+/* ------------------------------------------------------------------ links */
+.link {
+  color: var(--ink-dim);
+  text-decoration: none;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 1px;
+  transition: color var(--fast) var(--ease),
+              border-color var(--fast) var(--ease);
+}
+.link:hover, .link:focus-visible { color: var(--ink); border-color: var(--ink-faint); }
+
+.detail__links .link[data-accent] { color: var(--accent); border-color: transparent; }
+.detail__links .link[data-accent]:hover { border-color: currentColor; }
+
+.empty { padding: var(--row-y) 0; }
+
+/* ------------------------------------------------------------------- keys */
+/* The hint line, and the same component inside the viewer and the help. */
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: var(--text-micro);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 4px;
+  margin-right: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--ground-lift);
+  color: var(--ink-dim);
+  font: inherit;
+  text-align: center;
+  line-height: 1.3;
+}
+
+/* ----------------------------------------------------------------- viewer */
+/* The payoff. Full bleed, no frame, no caption over the picture — the index
+   already said what this is, so the viewer's only job is to show it. */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--ground);
+}
+.viewer[hidden] { display: none; }
+
+.viewer__bar {
+  grid-row: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gutter);
+  padding: var(--bar-y) var(--gutter);
+  font-size: var(--text-small);
+}
+
+.viewer__title { margin: 0; color: var(--ink); }
+.viewer__title::before {
+  content: "";
+  display: inline-block;
+  width: 5px; height: 5px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+.viewer__count { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* The picture sits in the middle row and is contained, never cropped: these
+   are screens of other people's websites and cropping one is editing it. */
+.viewer__stage {
+  grid-row: 2;
+  position: relative;
+  min-height: 0;
+}
+
+/* Centred by `inset: 0` + `margin: auto` rather than by the grid. A grid or
+   flex item's `max-height: 100%` has no definite box to resolve against here
+   and silently does nothing: a 1000x1000 clip came out at its full intrinsic
+   size and hung 280px past the bottom of the stage and under the key hints.
+   An absolutely positioned child resolves its percentages against the
+   stage's padding box, which is definite, so this actually clamps.
+
+   The gutter is in the max-width rather than as padding on the stage, since
+   `inset: 0` would span the padding too and give the picture none of it. */
+.viewer__stage img,
+.viewer__stage video {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: calc(100% - 2 * var(--gutter));
+  max-height: 100%;
+  /* The shots are light-on-light website screens; on this ground they want
+     an edge or they float. One hairline, no shadow. */
+  outline: 1px solid var(--rule);
+  outline-offset: 0;
+}
+
+/* Arriving. The frame fades rather than slides — a step through a set should
+   feel like a cut, not like travel. */
+.viewer__stage > * { animation: cut var(--fast) var(--ease) both; }
+@keyframes cut { from { opacity: 0; } to { opacity: 1; } }
+
+.viewer__keys { grid-row: 3; padding: var(--bar-y) var(--gutter); }
+
+/* Click zones: the left third goes back, the rest goes on. Invisible, and
+   only on a pointer — the keyboard already has ← and →. */
+.viewer__step {
+  position: absolute;
+  inset: 0 0 0 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: e-resize;
+}
+.viewer__step[data-step="prev"] { right: auto; width: 32%; cursor: w-resize; }
+
+/* ------------------------------------------------------------------- help */
+.help {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-content: center;
+  gap: 18px;
+  padding: var(--gutter);
+  background: color-mix(in srgb, var(--ground) 94%, transparent);
+  backdrop-filter: blur(3px);
+}
+.help[hidden] { display: none; }
+
+.help__list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 24px;
+  margin: 0;
+  font-size: var(--text-small);
+}
+.help__list dt { color: var(--ink-dim); white-space: nowrap; }
+.help__list dd { margin: 0; color: var(--ink); }
+
+.help__foot { margin: 0; font-size: var(--text-micro); }
+
+/* ------------------------------------------------------------------ plain */
+/* The no-JS list. Not styled to match — it is a fallback, and looking like
+   the real thing while behaving differently would be worse than looking
+   plainly like a list of links. */
+.list--plain { padding: 24px var(--gutter); }
+.list--plain li { margin-bottom: 6px; color: var(--ink-dim); }
+.list--plain a { color: var(--ink); }
+
+/* ------------------------------------------------------------------ small */
+/* On a phone there is no room for four columns and no keyboard to drive
+   them with. The row becomes two lines, the key hints go (they would be
+   lying), and the whole thing is a touch list that opens on a tap. */
+@media (max-width: 680px) {
+  :root { --row-y: 12px; }
+
+  .row {
+    grid-template-columns: 2.5ch 1fr 1ch;
+    row-gap: 2px;
+  }
+  .row__kind  { grid-column: 2; font-size: var(--text-micro); }
+  .row__count { display: none; }
+  .row[aria-selected="true"]::before { content: none; }
+
+  .detail { grid-template-columns: 2.5ch 1fr; }
+
+  .keys { display: none; }
+  .ret  { display: none; }
+  .bar--foot { justify-content: flex-end; }
+}
+
+/* --------------------------------------------------------------- reduced */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}

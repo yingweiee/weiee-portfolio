@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wei-ee ying — index</title>
+  <meta name="description" content="Selected work by wei-ee ying, as an index.">
+  <meta name="color-scheme" content="dark">
+  <!-- Pinterest's extension honours this and stops offering Save over the
+       pictures. Carried over from v1; it is the only such opt-out there is. -->
+  <meta name="pinterest" content="nopin">
+
+  <link rel="stylesheet" href="styles/index.css">
+  <script type="module" src="scripts/index.js"></script>
+</head>
+<body>
+  <!-- The whole page is one index. The list is rendered from WORKS in
+       scripts/index.js rather than written out here, because the viewer, the
+       filter and the counter all read the same array and a second copy in the
+       markup would be a second thing to keep true. The <noscript> below is
+       the honest fallback: the work and where to find it, as plain links. -->
+
+  <header class="bar bar--top">
+    <h1 class="bar__name">wei-ee ying</h1>
+    <p class="bar__meta">
+      <span data-count>—</span>
+      <span class="dim">·</span>
+      <span class="dim">index</span>
+    </p>
+  </header>
+
+  <main class="sheet">
+    <!-- The filter is a real input, not a fake prompt: `/` focuses it and it
+         filters as you type. It is hidden until then, so the resting page is
+         the list and nothing else. -->
+    <form class="find" data-find hidden role="search" autocomplete="off">
+      <label class="find__slash" for="find-input" aria-hidden="true">/</label>
+      <input class="find__input" id="find-input" data-find-input type="text"
+             placeholder="filter" aria-label="Filter the index">
+      <span class="find__hits dim" data-find-hits></span>
+    </form>
+
+    <ul class="list" data-list role="listbox" aria-label="Selected work"
+        tabindex="0" aria-activedescendant=""></ul>
+
+    <p class="empty dim" data-empty hidden>nothing matches that.</p>
+  </main>
+
+  <footer class="bar bar--foot">
+    <p class="keys" data-keys>
+      <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+      <span><kbd>↵</kbd> open</span>
+      <span><kbd>/</kbd> filter</span>
+      <span><kbd>?</kbd> help</span>
+    </p>
+    <p class="bar__meta">
+      <a class="link" href="mailto:yingweiee@gmail.com">email</a>
+      <a class="link" href="https://www.x.com/weieeying" target="_blank" rel="noopener noreferrer">twitter</a>
+    </p>
+  </footer>
+
+  <!-- The pictures. Out of the flow and inert until something is opened —
+       "summoned, not displayed" is the whole premise of the index, so nothing
+       here is fetched before a key is pressed. -->
+  <div class="viewer" data-viewer hidden role="dialog" aria-modal="true"
+       aria-label="Work viewer">
+    <div class="viewer__stage" data-viewer-stage></div>
+    <header class="viewer__bar">
+      <p class="viewer__title" data-viewer-title></p>
+      <p class="viewer__count dim" data-viewer-count></p>
+    </header>
+    <footer class="viewer__keys keys">
+      <span><kbd>←</kbd><kbd>→</kbd> frame</span>
+      <span><kbd>esc</kbd> back</span>
+      <span data-viewer-visit hidden><kbd>o</kbd> visit site</span>
+    </footer>
+  </div>
+
+  <div class="help" data-help hidden role="dialog" aria-modal="true" aria-label="Keys">
+    <dl class="help__list">
+      <dt><kbd>↑</kbd><kbd>↓</kbd> <span class="dim">or</span> <kbd>j</kbd><kbd>k</kbd></dt><dd>move through the index</dd>
+      <dt><kbd>↵</kbd></dt><dd>open the pictures</dd>
+      <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>step through frames</dd>
+      <dt><kbd>o</kbd></dt><dd>visit the live site</dd>
+      <dt><kbd>/</kbd></dt><dd>filter the index</dd>
+      <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>jump to a work</dd>
+      <dt><kbd>esc</kbd></dt><dd>back, or clear the filter</dd>
+    </dl>
+    <p class="help__foot dim">the mouse works too — click a row to select it, again to open it.</p>
+  </div>
+
+  <p class="u-sr" role="status" aria-live="polite" data-say></p>
+
+  <noscript>
+    <ul class="list list--plain">
+      <li><a href="https://www.voiceflow.com">Voiceflow</a> — site, brand</li>
+      <li><a href="https://www.reducto.ai">Reducto</a> — site, brand</li>
+      <li><a href="https://www.colosseum.com">Colosseum</a> — site, brand</li>
+      <li><a href="https://www.withdavid.ai/">David AI</a> — site</li>
+      <li>Compositions — motion study</li>
+    </ul>
+  </noscript>
+</body>
+</html>
