@@ -79,8 +79,21 @@
       || h === "localhost" || h === "127.0.0.1" || h === "" || h.endsWith(".local");
   }
 
+  // DialKit is 340KB and the panel does not open in production, so it is
+  // fetched only when it will actually be used rather than on every visit.
+  function loadPanel(start) {
+    if (!wanted()) return;
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "/wake/vendor/dialkit/dialkit.css";
+    document.head.appendChild(css);
+    const js = document.createElement("script");
+    js.src = "/wake/vendor/dialkit/dialkit.js";
+    js.onload = start;
+    document.head.appendChild(js);
+  }
+
   function start() {
-    if (!window.DialKit || !wanted()) return;
+    if (!window.DialKit) return;
     DialKit.DialRoot({ position: "bottom-right", theme: "system", defaultOpen: true });
 
     const dials = DialKit.createDialKit("Dots", {
@@ -130,8 +143,9 @@
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start, { once: true });
+    document.addEventListener("DOMContentLoaded",
+      function () { loadPanel(start); }, { once: true });
   } else {
-    start();
+    loadPanel(start);
   }
 })();

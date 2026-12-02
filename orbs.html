@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wave orbs</title>
-<link rel="stylesheet" href="wake/vendor/dialkit/dialkit.css">
 <style>
   html, body { margin: 0; background: #121212; }
   /* Something to scroll through. The orbs turn with the scroll, so the page
@@ -24,7 +23,6 @@
 <body>
 <nav class="wake-nav"><a href="/">wake</a><a href="/work">work</a></nav>
 <canvas id="stage" aria-label="A field of orbs, each a rippling field drawn in vertical strokes. They turn as the page is scrolled"></canvas>
-<script src="wake/vendor/dialkit/dialkit.js"></script>
 <script>
 /*  alternate.html — the reference's bottom row, in the piece's own ink.
  *
@@ -276,8 +274,21 @@
       || h === "localhost" || h === "127.0.0.1" || h === "" || h.endsWith(".local");
   }
 
+  // DialKit is 340KB and the panel does not open in production, so it is
+  // fetched only when it will actually be used rather than on every visit.
+  function loadPanel(start) {
+    if (!wanted()) return;
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "/wake/vendor/dialkit/dialkit.css";
+    document.head.appendChild(css);
+    const js = document.createElement("script");
+    js.src = "/wake/vendor/dialkit/dialkit.js";
+    js.onload = start;
+    document.head.appendChild(js);
+  }
+
   function startPanel() {
-    if (!window.DialKit || !wanted()) return;
+    if (!window.DialKit) return;
     DialKit.DialRoot({ position: "bottom-right", theme: "system", defaultOpen: true });
     const dials = DialKit.createDialKit("Orbs", {
       globeSize:   [GLOBE_R,  0.15, 0.48, 0.005], // share of the short side
@@ -608,9 +619,10 @@
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", startPanel, { once: true });
+    document.addEventListener("DOMContentLoaded",
+      function () { loadPanel(startPanel); }, { once: true });
   } else {
-    startPanel();
+    loadPanel(startPanel);
   }
 
   const ro = new ResizeObserver(layout);
