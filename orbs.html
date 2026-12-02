@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wave orbs</title>
+<link rel="stylesheet" href="wake/vendor/dialkit/dialkit.css">
+<style>
+  html, body { margin: 0; background: #121212; }
+  /* Something to scroll through. The orbs turn with the scroll, so the page
+     needs a run of it — the canvas itself never moves. */
+  body { min-height: 340vh; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh;
+           color: #e8e6e1; }
+  .wake-nav { position: fixed; left: 0; right: 0; bottom: 18px; z-index: 5;
+    display: flex; gap: 22px; justify-content: center;
+    font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: .08em; }
+  .wake-nav a { color: #f4f2ee; opacity: .42; text-decoration: none;
+    padding: 6px 4px; transition: opacity .18s; }
+  .wake-nav a:hover, .wake-nav a:focus-visible { opacity: 1; }
+</style>
+</head>
+<body>
+<nav class="wake-nav"><a href="/">wake</a><a href="/work">work</a></nav>
+<canvas id="stage" aria-label="A field of orbs, each a rippling field drawn in vertical strokes. They turn as the page is scrolled"></canvas>
+<script src="wake/vendor/dialkit/dialkit.js"></script>
+<script>
+/*  alternate.html — the reference's bottom row, in the piece's own ink.
+ *
+ *  The reference fills the page with glossy spheres: they rise in from below
+ *  in about a fifth of a second, settle scattered across the whole canvas at
+ *  a range of sizes, and then hold their places and turn on the spot. Here
+ *  the glass is gone and each orb is the wave field instead, screened into
+ *  vertical strokes the way the dots and the beads are.
+ *
+ *  Measured off the reference rather than guessed: 21 orbs over the frame,
+ *  diameters from 3.8% to 7.6% of its width, about 15% of the area covered,
+ *  the fill finished by 0.2s, and after that no translation at all — the
+ *  block-matched motion afterwards is 10px/s sideways and nothing vertical.
+ *
+ *  The field is sampled in the sphere's OWN frame, not the screen's, so the
+ *  pattern turns with the orb rather than swimming across a still ball. The
+ *  lighting stays in screen space, because the light does not turn with it.
+ */
+(function () {
+  "use strict";
+
+  // ---- the ink -------------------------------------------------------------
+  // Finer than the bottom-row version used. These orbs are a third the size,
+  // and at 3.6 an orb held only a dozen strokes — far too few for the wave to
+  // read as anything but a gradient.
+  const PITCH   = 2.4;   // css px between strokes
+  const DUTY    = 0.94;  // widest stroke, as a share of the pitch
+  const STEP    = 1.0;   // sample height down a stroke, as a share of the pitch
+  // Five widths, not a continuous ramp. The wave is low frequency by design —
+  // barely two thirds of a ripple spans one orb — so mapped straight onto the
+  // stroke width the gradient was far too gentle to see and every orb came
+  // out an evenly hatched ball. Cutting it into five steps turns that gentle
+  // field into contour bands, which is what the dots do with it too.
+  const LEVELS  = [0.22, 0.40, 0.58, 0.77, 1.0];   // shares of the widest
+  // The measured quintiles of the field below, over a whole sphere and across
+  // several turns, so each width gets a fifth of the surface and the shares
+  // hold as it spins. Guessing these puts four of the five on slivers and the
+  // fifth everywhere.
+  const STEPS   = [0.190, 0.352, 0.515, 0.672];
+
+  // ---- the orbs ------------------------------------------------------------
+  // Scattered over the whole canvas, not stood in a row along the bottom.
+  // Sizes and density are the reference's: diameters between 3.8% and 7.6% of
+  // the width, enough of them to cover about 15% of the area.
+  // An orb's radius as a share of the GLOBE's radius, not of the page. That
+  // is the ratio the reference actually holds — its orbs average 51px against
+  // a sphere of 780 — and tying them together means the composition survives
+  // any window, since both scale as one.
+  const ORB_R   = 0.106;   // an orb's radius as a share of the globe's
+  const ORB_VARY = 0.61;   // how far the biggest and smallest sit either
+                           // side of that, as a share of it
+  // The orb count is the project count, times this. Counted off the site
+  // rather than set by hand: its carousel carries five, and IMG_SRCS is those
+  // same five in order, so the two cannot drift apart without someone
+  // noticing. This is why there is no longer a spacing dial — spacing was
+  // only ever a way of choosing the count.
+  //
+  // Two apiece rather than one: five over a whole sphere left only about two
+  // facing you at any moment and the globe read as nearly empty.
+  const PER_PROJECT = 2;
+  // ---- the globe -----------------------------------------------------------
+  // The orbs are not each doing their own thing. They sit on the surface of
+  // one big sphere, and that sphere turns about a vertical axis — the whole
+  // arrangement is itself an orb.
+  //
+  // Dense block-matching over a short baseline is what showed it: the flow is
+  // fastest across the middle of the frame and falls away to nothing at both
+  // edges (dx by band, 0.45 to 0.70s: 6, 14, 14, 12, 12, 4) with no vertical
+  // component anywhere. That is a sphere turning on a vertical axis and not
+  // much else — points facing you sweep across, points near the limb are
+  // turning away in depth and barely move. Fitting dx² = ω²(Rs² − (x−cx)²)
+  // to it gives a screen radius of about 780px on a 1728-wide frame and a
+  // lap in roughly 92 seconds.
+  //
+  // Two earlier readings of this were wrong, both from matching orbs between
+  // frames that were too far apart: orbs come round the limb and go, so the
+  // matcher paired the wrong ones and produced a scatter of displacements
+  // that fit neither a rigid rotation nor anything else.
+  // Measured against the SHORT side, so the whole sphere fits on the page
+  // with room around it. Against the width it came to 1112px across on a
+  // 992-tall window: the top and bottom were cut clean off, the orbs ran to
+  // all four edges, and the thing read as a field scattered over the canvas
+  // rather than as one globe with an outside to it.
+  const GLOBE_R  = 0.345;  // screen radius, as a share of the short side.
+                           // Fallbacks, all three: the panel drives them, and
+                           // the piece runs on these if DialKit never loads
+  const GLOBE_T  = 92;     // seconds for a full turn
+  const LIMB     = 0.30;   // depth over which an orb fades between the two
+                           // weights, so none of them pops at the edge
+  const DEPTH    = 0.40;   // how much nearer orbs are drawn larger. Carrying
+                           // more of the depth than before, because the far
+                           // side now shows and size is half of what tells
+                           // the two apart
+  const BACK     = 0.22;   // how heavily an orb round the far side is drawn,
+                           // against a near one. The far side used to be cut
+                           // away entirely; at a fifth of the weight it reads
+                           // as being there without ever competing with the
+                           // front. Because the weight sets the STROKE width,
+                           // a far orb comes out as hairlines and a near one
+                           // as broad bars — the contrast is in the mark
+                           // itself, not just in opacity
+
+  // Scrolling turns it too, on top of its own slow rotation.
+  const SPIN_PER_PX = 0.0016;  // radians of globe turn per pixel scrolled
+  const SPIN_VARY   = 0.35;    // each orb's own surface also turns with the
+                               // scroll, by this much more or less than its
+                               // neighbours, so the faces are not in lockstep
+
+  // ---- the field -----------------------------------------------------------
+  const WAVE_SPEED  = 0.85;
+  const WAVE_SPHERE = 0.30;  // how much sphere shading sits under the wave.
+                             // Heavier and the lit side rides above the top
+                             // cut everywhere, so a third of each orb went
+                             // solid and the wave only showed in its shadow
+  const LIGHT = [-0.46, -0.52, 0.72];
+
+  // Hovering an orb turns it into one of the portfolio pictures.
+  const SHOW_SWELL = 3.2;  // how much an orb grows while showing its picture
+  // How fine its picture is screened, 0 to 1. Higher is finer: it maps to the
+  // gap between strokes, and a smaller gap means more columns across the same
+  // orb. Expressed this way round because "more detail" is the thing being
+  // asked for; the pixels are a means to it.
+  const IMG_DETAIL = 0.58;
+  const DETAIL_COARSE = 4.5, DETAIL_FINE = 1.2;   // the px it spans
+  const SHOW_CLEAR = 14;   // css px of clear space kept around it. At this
+                           // size it lands on top of its neighbours, and
+                           // because every orb shares one path and one fill
+                           // an overlap is a union, not an occlusion — their
+                           // strokes would run straight through the picture
+
+  // ---- the pictures --------------------------------------------------------
+  const IMG_SRCS = [
+    "/wake/assets/work-voiceflow.webp",
+    "/wake/assets/work-david-ai.webp",
+    "/wake/assets/work-reducto.webp",
+    "/wake/assets/work-colosseum.webp",
+    "/wake/assets/work-compositions.jpg"
+  ];
+  const IMG_N    = 220;    // luminance grid, a side
+  const IMG_MIN  = 0.20;   // narrowest stroke, as a share of the widest
+  const IMG_EQ   = 0.62;   // how far toward the equalised curve, at most
+  const LINE_KEEP = 0.5;   // share of a block's brightest pixel kept
+
+  const pics = new Array(IMG_SRCS.length).fill(null);
+  let picsReady = 0;
+
+  // Equalised per picture, because these five are nowhere near each other
+  // tonally — one is a saturated gradient that goes flat without its colour,
+  // three are near-black with a wordmark. Strength follows how peaked the
+  // histogram is: the more of a picture sits on one tone, the less there is
+  // worth spreading, and pushed all the way a dark picture comes back a flat
+  // mid-grey.
+  function equalise(a) {
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < a.length; i++) hist[(a[i] * 255) | 0]++;
+    let peak = 0;
+    for (let k = 0; k < 256; k++) if (hist[k] > peak) peak = hist[k];
+    const eq = IMG_EQ * (1 - peak / a.length);
+    const map = new Float32Array(256);
+    let run = 0;
+    for (let k = 0; k < 256; k++) {
+      map[k] = (run + hist[k] / 2) / a.length;   // the MIDDLE of its share
+      run += hist[k];
+    }
+    for (let i = 0; i < a.length; i++) {
+      a[i] = eq * map[(a[i] * 255) | 0] + (1 - eq) * a[i];
+    }
+    return a;
+  }
+
+  IMG_SRCS.forEach(function (src, slot) {
+    const im = new Image();
+    im.onload = function () {
+      try {
+        const side = Math.min(im.width, im.height);
+        const S = Math.min(800, side);
+        const oc = document.createElement("canvas");
+        oc.width = oc.height = S;
+        const g2 = oc.getContext("2d", { willReadFrequently: true });
+        g2.drawImage(im, (im.width - side) / 2, (im.height - side) / 2,
+                     side, side, 0, 0, S, S);
+        const d = g2.getImageData(0, 0, S, S).data;
+        // Reduced block by block, keeping half of each block's brightest
+        // pixel: a plain average loses line art, and one of these is a frame
+        // of hairline wireframes that averaged down to nothing.
+        const a = new Float32Array(IMG_N * IMG_N);
+        const bs = S / IMG_N;
+        for (let j = 0; j < IMG_N; j++) {
+          const y0 = (j * bs) | 0, y1 = Math.max(y0 + 1, ((j + 1) * bs) | 0);
+          for (let i = 0; i < IMG_N; i++) {
+            const x0 = (i * bs) | 0, x1 = Math.max(x0 + 1, ((i + 1) * bs) | 0);
+            let sum = 0, mx = 0, n = 0;
+            for (let y = y0; y < y1; y++) {
+              const row = y * S;
+              for (let x = x0; x < x1; x++) {
+                const k = (row + x) * 4;
+                const L = (d[k] * 0.299 + d[k + 1] * 0.587
+                         + d[k + 2] * 0.114) / 255;
+                sum += L; if (L > mx) mx = L; n++;
+              }
+            }
+            const mean = sum / n, keep = mx * LINE_KEEP;
+            a[j * IMG_N + i] = mean > keep ? mean : keep;
+          }
+        }
+        pics[slot] = equalise(a);
+        picsReady++;
+      } catch (e) { pics[slot] = null; }
+    };
+    im.src = src;
+  });
+
+  function picFor(k) {
+    if (!picsReady) return null;
+    const n = pics.length, start = ((k | 0) % n + n) % n;
+    for (let i = 0; i < n; i++) { const p = pics[(start + i) % n]; if (p) return p; }
+    return null;
+  }
+  function toneAt(pic, u, v) {
+    const i = u < 0 ? 0 : u > 0.999 ? IMG_N - 1 : (u * IMG_N) | 0;
+    const j = v < 0 ? 0 : v > 0.999 ? IMG_N - 1 : (v * IMG_N) | 0;
+    return pic[j * IMG_N + i];
+  }
+
+  // ---- the entrance --------------------------------------------------------
+  // The globe twirls in: it arrives already turning, overshoots the angle it
+  // settles at, and eases down into its own slow rotation — the same motion
+  // scrolling gives it, run once at speed. Nothing slides up from anywhere.
+  //
+  // This is a bigger gesture than the reference's own. Measured, its field
+  // mostly just appears — coverage goes 6.5% to 15.8% between 0.00 and 0.20s
+  // — and the extra rotation over that stretch comes to about a tenth of a
+  // radian, which nobody would read as a twirl. So the amount here is a
+  // choice rather than a match; the character of it is the reference's.
+  const ENTER_TIME = 1.15;   // seconds for the twirl to settle
+  const ENTER_TURN = 1.6;    // radians it comes in ahead of where it lands
+  const ENTER_FADE = 0.45;   // share of that spent fading the orbs in
+
+  // ---- the panel -----------------------------------------------------------
+  const dial = { globeSize: GLOBE_R, orbSize: ORB_R, orbVary: ORB_VARY,
+                 hoverSize: SHOW_SWELL, imageDetail: IMG_DETAIL };
+
+  // The panel is a workshop tool, not part of the piece. It opens on a local
+  // server and for anyone who asks for it with ?dials, and stays out of the
+  // way for everyone else — the values it sets are already the defaults.
+  function wanted() {
+    const h = location.hostname;
+    return /[?&]dials\b/.test(location.search)
+      || h === "localhost" || h === "127.0.0.1" || h === "" || h.endsWith(".local");
+  }
+
+  function startPanel() {
+    if (!window.DialKit || !wanted()) return;
+    DialKit.DialRoot({ position: "bottom-right", theme: "system", defaultOpen: true });
+    const dials = DialKit.createDialKit("Orbs", {
+      globeSize:   [GLOBE_R,  0.15, 0.48, 0.005], // share of the short side
+      orbSize:     [ORB_R,    0.02, 0.30, 0.002], // share of the globe's radius
+      orbVary:     [ORB_VARY, 0,    0.85, 0.01],  // spread around that size
+      hoverSize:   [SHOW_SWELL, 1,  6,    0.1],   // how far a hovered orb grows
+      imageDetail: [IMG_DETAIL, 0,  1,    0.01]   // how fine its picture is
+    });
+    window.__dials = dials;
+    dials.subscribe(function (v) {
+      dial.globeSize = v.globeSize;
+      dial.orbSize = v.orbSize;
+      dial.orbVary = v.orbVary;
+      dial.hoverSize = v.hoverSize;
+      dial.imageDetail = v.imageDetail;
+      layout();            // the field has to be laid out again from scratch
+    });
+  }
+
+  const canvas = document.getElementById("stage");
+  const ctx = canvas.getContext("2d");
+
+  let W = 0, H = 0, dpr = 1, ink = "#e8e6e1";
+  let globeSpin = 0, globeEase = 1, held = 0;
+  const orbs = [];
+
+  function layout() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ink = getComputedStyle(canvas).color;
+
+    // Placed on the SPHERE, not on the canvas. Each orb keeps a unit vector
+    // and the projection does the rest, so the arrangement holds together as
+    // it turns instead of each orb having to be told where to go.
+    //
+    // The sunflower spiral spreads points over a sphere about as evenly as
+    // anything cheap can — the latitudes it produces are equal-area, which a
+    // naive even step in angle is not: that crowds the poles badly.
+    //
+    // Seeded, so the layout is the same every load and only changes when the
+    // window does. A field that reshuffles on every refresh is not a design.
+    orbs.length = 0;
+    const globeR = Math.min(W, H) * dial.globeSize;
+    const rMin = globeR * dial.orbSize * (1 - dial.orbVary);
+    const rMax = globeR * dial.orbSize * (1 + dial.orbVary);
+    let seed = 20261201;
+    const rnd = function () {                       // xorshift, not Math.random
+      seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+      return ((seed >>> 0) % 100000) / 100000;
+    };
+
+    const total = IMG_SRCS.length * PER_PROJECT;
+    const GOLD = Math.PI * (3 - Math.sqrt(5));
+    for (let k = 0; k < total; k++) {
+      const uy = 1 - (k + 0.5) / total * 2;          // equal-area latitudes
+      const rad = Math.sqrt(Math.max(0, 1 - uy * uy));
+      const a = k * GOLD + rnd() * 0.25;             // a little off the spiral
+      // Biased toward the small end, but only gently. Squaring it dragged the
+      // mean radius down to a quarter of the range and the field filled with
+      // gravel.
+      const r = rMin + (rMax - rMin) * Math.pow(rnd(), 0.8);
+      orbs.push({
+        ux: Math.cos(a) * rad, uy: uy, uz: Math.sin(a) * rad,
+        r: r,
+        pic: k % IMG_SRCS.length,   // the projects in the site's order
+        show: 0,                    // 0 the globe, 1 the picture
+        cx: 0, cy: 0, depth: 1, face: 0,   // filled in each frame
+        spin0: rnd() * 6.283,
+        spin: 0,
+        rate: 1 + (rnd() - 0.5) * 2 * SPIN_VARY,
+        phase: rnd() * 12,
+        ease: 1          // 1 = turning freely, 0 = held still under the hand
+      });
+    }
+  }
+
+  // The wave, read on the orb's own surface. Two octaves: coarse sinusoids at
+  // rates that do not divide into each other, so the lobes merge and part
+  // without ever settling into a pattern, and a finer one over the top that
+  // gives the bands a coastline instead of leaving them as smooth arcs.
+  const FINE = 0.45;
+  function field(lx, ly, lz, t) {
+    const coarse = Math.sin(lx * 1.7 + t * 0.90)
+                 + Math.sin(ly * 2.1 - t * 0.70) * 0.9
+                 + Math.sin((lx + ly) * 1.3 + t * 1.10) * 0.8
+                 + Math.sin((lx - lz) * 1.9 - t * 0.55) * 0.7;
+    const fine = Math.sin(lx * 5.3 - t * 0.60)
+               + Math.sin(ly * 6.1 + t * 0.45) * 0.9
+               + Math.sin(lz * 5.9 - t * 0.80) * 0.8;
+    // A sum of sinusoids almost never reaches its extremes, so dividing by the
+    // theoretical maximum bunches everything around the middle. tanh spreads
+    // the part of the range it actually occupies across the whole of 0..1.
+    return 0.5 + 0.5 * Math.tanh((coarse + fine * FINE) / 1.9);
+  }
+
+  // Which of the five widths a value falls into.
+  function level(b) {
+    for (let i = 0; i < STEPS.length; i++) if (b < STEPS[i]) return LEVELS[i];
+    return LEVELS[STEPS.length];
+  }
+
+  // One orb as a picture, screened into vertical strokes whose width follows
+  // its brightness. The same mark the beads in ASCII wake are made of.
+  function pictureDisc(ctx, o, R, ox, cy, weight) {
+    const pic = picFor(o.pic);
+    if (!pic) return;
+    // The pitch is held between bounds rather than scaled with the orb, so a
+    // swollen one gains COLUMNS instead of just fatter strokes — tying it to
+    // the radius kept the column count fixed and the picture came up three
+    // times the size at exactly the same resolution, which reads as a
+    // blow-up rather than as a zoom.
+    // An absolute pitch, not one scaled to the orb, so a swollen orb gains
+    // COLUMNS rather than just fatter strokes. Tied to the radius, the column
+    // count stayed fixed and a picture three times the size came up at
+    // exactly the same resolution — a blow-up rather than a zoom.
+    const P = DETAIL_COARSE + (DETAIL_FINE - DETAIL_COARSE) * dial.imageDetail;
+    const wMax = P * 0.94, hw = wMax / 2;
+    const S = P * 0.72, left = ox - R, top = cy - R, span = R * 2;
+    for (let c = Math.ceil((left + hw) / P); c <= (ox + R - hw) / P; c++) {
+      const bx = c * P;
+      const dx = Math.abs(bx - ox) + hw;
+      if (dx >= R) continue;
+      const h = Math.sqrt(R * R - dx * dx);
+      const yEnd = cy + h, u = (bx - left) / span;
+      for (let yy = cy - h; yy < yEnd; yy += S) {
+        const t = toneAt(pic, u, (yy + S / 2 - top) / span);
+        const w = wMax * (IMG_MIN + (1 - IMG_MIN) * t) * weight;
+        if (w < 0.14) continue;
+        ctx.rect(bx - w / 2, yy, w, Math.min(S, yEnd - yy) + 0.04);
+      }
+    }
+  }
+
+  function drawOrb(o, grown) {
+    const base = o.r * grown.scale;
+    if (base < 2) return;
+    const show = o.show;
+    // Swollen while it shows its picture: an orb is thirty-odd pixels across
+    // and a picture needs the room to read at all.
+    const R = base * (1 + (dial.hoverSize - 1) * show);
+    const ox = o.cx, cy = o.cy;
+
+    // Two drawings crossfading: the wave thins away as the picture's strokes
+    // come up. Both are WEIGHTED rather than faded with alpha, because
+    // everything shares one path and one fill — there is no per-orb alpha to
+    // be had — and weighting the marks reads better anyway, since the wave
+    // thins to nothing instead of going grey through the middle.
+    if (show > 0.005) pictureDisc(ctx, o, R, ox, cy, grown.fade * show);
+    if (show > 0.995) return;
+    const weight = grown.fade * (1 - show);
+
+    const P = PITCH, wMax = P * DUTY, hw = wMax / 2, S = P * STEP;
+    const cos = Math.cos(o.spin), sin = Math.sin(o.spin);
+    const t = o.phase;
+
+    const c0 = Math.ceil((ox - R + hw) / P), c1 = Math.floor((ox + R - hw) / P);
+    for (let c = c0; c <= c1; c++) {
+      const bx = c * P;
+      // Judged at the stroke's outer edge, so the widest of them still stops
+      // inside the circle and the orb keeps a clean round silhouette.
+      const dx = Math.abs(bx - ox) + hw;
+      if (dx >= R) continue;
+      const h = Math.sqrt(R * R - dx * dx);
+      const yTop = cy - h, yBot = Math.min(cy + h, H + 2);
+      const nx = (bx - ox) / R;
+
+      // Emitted as RUNS, not one rect per sample. The widths come from a
+      // five-entry table, so a stroke holds the same width for several steps
+      // at a time and those steps can be one rect. Measured, this was the
+      // whole performance story: the maths and the path building together
+      // came to 4ms a frame while the frame itself took 108, because the cost
+      // was Skia rasterising twenty-five thousand separate thin rects. Same
+      // picture to the pixel, a fraction of the subpaths. It also retires the
+      // sliver of overlap each rect needed to hide the seam against the next.
+      let runTop = yTop, runW = -1;
+      for (let yy = yTop; yy < yBot; yy += S) {
+        const ny = (yy + S / 2 - cy) / R;
+        const rr = nx * nx + ny * ny;
+        const nz = rr >= 1 ? 0 : Math.sqrt(1 - rr);
+
+        // Into the orb's own frame, turning about the vertical axis. Sampling
+        // the field in screen space instead leaves the ball still and the
+        // pattern sliding over it, which is the one thing it must not do.
+        const lx = nx * cos + nz * sin;
+        const lz = -nx * sin + nz * cos;
+
+        // Lighting stays in screen space: the light does not turn with it.
+        const lam = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+        const b = field(lx, ny, lz, t)
+                * (1 - WAVE_SPHERE + WAVE_SPHERE * lam);
+
+        const w = wMax * level(b) * weight;
+        if (w !== runW) {
+          if (runW > 0.12 && yy > runTop) ctx.rect(bx - runW / 2, runTop, runW, yy - runTop);
+          runTop = yy; runW = w;
+        }
+      }
+      if (runW > 0.12 && yBot > runTop) ctx.rect(bx - runW / 2, runTop, runW, yBot - runTop);
+    }
+  }
+
+  // ---- the hand ------------------------------------------------------------
+  // Whichever orb is under the pointer eases its turn to a standstill, and
+  // picks up from where it left off when the pointer leaves. Angles are
+  // accumulated rather than read off the clock, which is what makes that
+  // possible at all.
+  let px = -1e6, py = -1e6;
+  canvas.addEventListener("pointermove", function (e) {
+    const r = canvas.getBoundingClientRect();
+    px = e.clientX - r.left; py = e.clientY - r.top;
+  });
+  canvas.addEventListener("pointerleave", function () { px = py = -1e6; });
+
+  let t0 = 0, last = 0;
+  function frame(now) {
+    if (!t0) t0 = now;
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now;
+    const age = (now - t0) / 1000;
+    const scroll = window.scrollY || document.documentElement.scrollTop || 0;
+
+    // One angle for the whole arrangement. It turns on its own and the scroll
+    // turns it further — accumulated for the clock part so it can be eased to
+    // a stop under the hand, plus the scroll read straight off the page so
+    // that scrolling back takes it back.
+    globeEase += (1 - held - globeEase) * Math.min(1, dt * 6);
+    globeSpin += (2 * Math.PI / GLOBE_T) * dt * globeEase;
+    // The twirl, eased out so it comes in fast and lands gently.
+    const ent = Math.min(1, age / ENTER_TIME);
+    const entK = 1 - Math.pow(1 - ent, 3);
+    const A = globeSpin + scroll * SPIN_PER_PX + ENTER_TURN * (1 - entK);
+    const ca = Math.cos(A), sa = Math.sin(A);
+    const Rs = Math.min(W, H) * dial.globeSize, mx = W / 2, my = H / 2;
+
+    held = 0;
+    for (const o of orbs) {
+      // Turn the orb's place on the sphere about the vertical axis, then
+      // project it flat. The depth is what makes it read as a globe: it sets
+      // how large the orb is drawn, and it fades the ones going round the
+      // limb so nothing pops into being at the edge.
+      const X = o.ux * ca + o.uz * sa;
+      const Z = -o.ux * sa + o.uz * ca;
+      o.cx = mx + X * Rs;
+      o.cy = my + o.uy * Rs;
+      o.depth = 1 - DEPTH + DEPTH * (Z + 1) / 2;
+      o.front = Z > 0;
+      // Faint at the back, full at the front, with the change spread across
+      // the limb so an orb coming round does not switch weight in one frame.
+      const k = Z <= -LIMB ? 0 : Z >= LIMB ? 1 : (Z + LIMB) / (2 * LIMB);
+      o.face = BACK + (1 - BACK) * k * k * (3 - 2 * k);
+
+      // Measured against where it IS, not where it started, or the hand would
+      // hold an orb that has long since turned out from under it.
+      const near = o.front &&
+        Math.hypot(px - o.cx, py - o.cy) < o.r * o.depth ? 1 : 0;
+      if (near) held = 1;
+      o.ease += (1 - near - o.ease) * Math.min(1, dt * 6);
+      // An orb turns into its picture under the hand. Faster in than out, so
+      // it arrives with some snap and leaves without snatching.
+      o.show += ((near ? 1 : 0) - o.show) * Math.min(1, dt * (near ? 11 : 6));
+      o.spin = o.spin0 + scroll * SPIN_PER_PX * o.rate * 6;
+      o.phase += WAVE_SPEED * dt * o.ease;
+    }
+
+    // Anything a swollen orb covers gets out of its way, so the picture is
+    // read against the ground and not against its neighbours' strokes. Soft
+    // at the edge, so they withdraw as it grows rather than blinking out.
+    for (const a of orbs) {
+      a.clear = 1;
+      if (a.show > 0.02) continue;
+      for (const b of orbs) {
+        if (b.show <= 0.02 || b === a) continue;
+        const Rb = b.r * b.depth * (1 + (dial.hoverSize - 1) * b.show);
+        const edge = Rb + SHOW_CLEAR;
+        const d = Math.hypot(a.cx - b.cx, a.cy - b.cy);
+        if (d >= edge) continue;
+        const t = Math.max(0, Math.min(1, (edge - d) / (edge * 0.5)));
+        a.clear = Math.min(a.clear, 1 - t * t * (3 - 2 * t));
+      }
+    }
+
+    // Occlusion, such as it is. Every orb goes into one path and is filled
+    // once, so a near orb laid over a far one does not hide it — the two just
+    // union, and a faint orb directly behind a solid one shows straight
+    // through it and muddies its face. Dropping any far orb whose centre
+    // falls inside a near one is the cheap fix, and it is the case that
+    // actually looks wrong; a partial overlap at the edges reads fine.
+    for (const a of orbs) {
+      if (a.front) continue;
+      for (const b of orbs) {
+        if (!b.front || b === a) continue;
+        if (Math.hypot(a.cx - b.cx, a.cy - b.cy) < b.r * b.depth) { a.face = 0; break; }
+      }
+    }
+
+    ctx.fillStyle = "#121212";
+    ctx.fillRect(0, 0, W, H);
+
+    // Every stroke in every orb goes into one path and is filled once. They
+    // come to thousands of them a frame, and a fill apiece was never going to
+    // hold the frame rate.
+    ctx.beginPath();
+    // Back to front, so a nearer orb is laid over a farther one rather than
+    // under it. They share one path and one fill, so this only matters where
+    // two overlap near the limb — but that is exactly where they do.
+    // Back to front by depth, but an orb showing its picture goes last of
+    // all: it is the thing being looked at and nothing should lie over it.
+    const order = orbs.slice().sort(function (a, b) {
+      if ((a.show > 0.02) !== (b.show > 0.02)) return a.show > 0.02 ? 1 : -1;
+      return a.depth - b.depth;
+    });
+    for (const o of order) {
+      if (o.face <= 0) continue;              // round the back
+      // One entrance for the whole field, because the whole field is one
+      // object. A little past full size and back, so it arrives with a snap
+      // rather than creeping up to it.
+      const over = ent >= 1 ? 1 : 1 + Math.sin(Math.PI * ent) * 0.05;
+      drawOrb(o, { scale: (0.88 + 0.12 * entK) * over * o.depth,
+                   fade: Math.min(1, ent / ENTER_FADE) * o.face * o.clear });
+    }
+    ctx.fillStyle = ink;
+    ctx.fill();
+
+    requestAnimationFrame(frame);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startPanel, { once: true });
+  } else {
+    startPanel();
+  }
+
+  const ro = new ResizeObserver(layout);
+  ro.observe(canvas);
+  layout();
+  requestAnimationFrame(frame);
+
+  window.__orbs = orbs;
+})();
+</script>
+</body>
+</html>

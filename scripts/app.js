@@ -647,11 +647,11 @@
      what its files are actually called. Better than renaming on every export,
      which is a step that gets forgotten and fails silently as a 404. */
   const artList = (p) => {
-    if (p.files) return p.files.map((f) => `assets/works/${p.slug}/${f}`);
+    if (p.files) return p.files.map((f) => `/assets/works/${p.slug}/${f}`);
     return p.shots
       ? Array.from({ length: p.shots }, (_, i) =>
-          `assets/works/${p.slug}/${p.stem || p.slug}-asset-${String(i + 1).padStart(2, '0')}.webp`)
-      : [`assets/works/${p.slug}.webp`];
+          `/assets/works/${p.slug}/${p.stem || p.slug}-asset-${String(i + 1).padStart(2, '0')}.webp`)
+      : [`/assets/works/${p.slug}.webp`];
   };
 
   const isClip = (src) => /\.(mp4|webm|mov|m4v)$/i.test(src);
@@ -664,7 +664,7 @@
     const put = (map, table) => {
       if (!table) return;
       Object.entries(table).forEach(([file, value]) => {
-        map.set(`assets/works/${p.slug}/${file}`, value);
+        map.set(`/assets/works/${p.slug}/${file}`, value);
       });
     };
     put(CLIP_INSET, p.insets);
@@ -1501,7 +1501,7 @@
 
     frameIndex = next;
     cue('pulse');
-    frameImg.src = `assets/frames/${name}.webp`;
+    frameImg.src = `/assets/frames/${name}.webp`;
     fitSlides();          // a different opening, but the same artwork size
   }
 
@@ -1904,7 +1904,7 @@
       buildTone();
       draw(0);                        // something on screen before the loop
     });
-    source.src = 'assets/img/clouds.webp';
+    source.src = '/assets/img/clouds.webp';
 
     fit();
     addEventListener('resize', () => { cloud = null; fit(); });
@@ -1931,7 +1931,7 @@
     if (!SHOW_SQUIGGLES || !squiggleLayer) return;
     const art = await Promise.all(SQUIGGLES.map(async (spot) => {
       try {
-        const res = await fetch(`assets/squiggles/${spot.art}.svg`);
+        const res = await fetch(`/assets/squiggles/${spot.art}.svg`);
         return res.ok ? await res.text() : null;
       } catch {
         return null;      // a missing doodle is not worth breaking the page
@@ -2445,7 +2445,7 @@
     const [rest, live] = await Promise.all(
       ['avatar', 'avatar-hover'].map(async (name) => {
         try {
-          const res = await fetch(`assets/squiggles/${name}.svg`);
+          const res = await fetch(`/assets/squiggles/${name}.svg`);
           return res.ok ? await res.text() : null;
         } catch {
           return null;      // a missing doodle is not worth breaking the page
@@ -2494,8 +2494,8 @@
       live.setAttribute('nopin', 'nopin');
 
       const dress = (name) => {
-        rest.src = `assets/props/${name}-01.webp`;
-        live.src = `assets/props/${name}-02.webp`;
+        rest.src = `/assets/props/${name}-01.webp`;
+        live.src = `/assets/props/${name}-02.webp`;
       };
       dress(spot.art);
 
@@ -2799,7 +2799,7 @@
      for a fresh decode at the moment it could least afford one. */
   FRAMES.forEach(({ name }) => {
     const img = new Image();
-    img.src = `assets/frames/${name}.webp`;
+    img.src = `/assets/frames/${name}.webp`;
     img.decode().catch(() => {});
     FRAME_ART.set(name, img);
   });

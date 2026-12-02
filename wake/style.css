@@ -1,0 +1,13 @@
+:root{--ink: #16181a;--ground: #f6f5f1;--surface: #ffffff;--font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif}@media (prefers-color-scheme: dark){:root:not([data-theme=light]){--ink: #f4f2ee;--ground: #141515;--surface: #191b1b;color-scheme:dark}}:root[data-theme=dark]{--ink: #f4f2ee;--ground: #141515;--surface: #191b1b;color-scheme:dark}*{box-sizing:border-box}html,body{height:100%}body{margin:0;display:grid;place-items:center;background:var(--ground);color:var(--ink);font-family:var(--font-ui)}.asc{position:relative;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}.asc-canvas{display:block;color:var(--fill-on, var(--ink, currentColor))}
+
+/* DialKit appends its root straight to <body>, and <body> is a grid, so the
+   panel was taking a row of its own: the grid came out 726px + 266px and
+   the canvas centred itself in the first row rather than on the page.
+   Out of flow, the grid is one row again and the piece sits centred. */
+body > .dialkit-root { position: fixed; top: 0; left: 0; }
+
+/* A way back to the portfolio, kept quiet so it never competes with the
+   piece. Fixed, so it does not join the grid that centres the canvas. */
+.wake-nav{position:fixed;left:0;right:0;bottom:18px;z-index:5;display:flex;gap:22px;justify-content:center;font:12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
+.wake-nav a{color:var(--ink);opacity:.42;text-decoration:none;padding:6px 4px;transition:opacity .18s}
+.wake-nav a:hover,.wake-nav a:focus-visible{opacity:1}
