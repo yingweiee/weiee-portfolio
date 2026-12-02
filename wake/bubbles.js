@@ -108,6 +108,127 @@
     }
   }
 
+  // ---- the pictures --------------------------------------------------------
+  const IMG_SRCS = [
+    "/wake/assets/work-voiceflow.webp",
+    "/wake/assets/work-david-ai.webp",
+    "/wake/assets/work-reducto.webp",
+    "/wake/assets/work-colosseum.webp",
+    "/wake/assets/work-compositions.jpg"
+  ];
+  const IMG_N    = 220;    // luminance grid, a side
+  const IMG_MIN  = 0.20;   // narrowest stroke, as a share of the widest
+  const IMG_EQ   = 0.62;   // how far toward the equalised curve, at most
+  const LINE_KEEP = 0.5;   // share of a block's brightest pixel kept
+
+  const pics = new Array(IMG_SRCS.length).fill(null);
+  let picsReady = 0;
+
+  // Equalised per picture, because these five are nowhere near each other
+  // tonally — one is a saturated gradient that goes flat without its colour,
+  // three are near-black with a wordmark. Strength follows how peaked the
+  // histogram is: the more of a picture sits on one tone, the less there is
+  // worth spreading, and pushed all the way a dark picture comes back a flat
+  // mid-grey.
+  function equalise(a) {
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < a.length; i++) hist[(a[i] * 255) | 0]++;
+    let peak = 0;
+    for (let k = 0; k < 256; k++) if (hist[k] > peak) peak = hist[k];
+    const eq = IMG_EQ * (1 - peak / a.length);
+    const map = new Float32Array(256);
+    let run = 0;
+    for (let k = 0; k < 256; k++) {
+      map[k] = (run + hist[k] / 2) / a.length;   // the MIDDLE of its share
+      run += hist[k];
+    }
+    for (let i = 0; i < a.length; i++) {
+      a[i] = eq * map[(a[i] * 255) | 0] + (1 - eq) * a[i];
+    }
+    return a;
+  }
+
+  IMG_SRCS.forEach(function (src, slot) {
+    const im = new Image();
+    im.onload = function () {
+      try {
+        const side = Math.min(im.width, im.height);
+        const S = Math.min(800, side);
+        const oc = document.createElement("canvas");
+        oc.width = oc.height = S;
+        const g2 = oc.getContext("2d", { willReadFrequently: true });
+        g2.drawImage(im, (im.width - side) / 2, (im.height - side) / 2,
+                     side, side, 0, 0, S, S);
+        const d = g2.getImageData(0, 0, S, S).data;
+        // Reduced block by block, keeping half of each block's brightest
+        // pixel: a plain average loses line art, and one of these is a frame
+        // of hairline wireframes that averaged down to nothing.
+        const a = new Float32Array(IMG_N * IMG_N);
+        const bs = S / IMG_N;
+        for (let j = 0; j < IMG_N; j++) {
+          const y0 = (j * bs) | 0, y1 = Math.max(y0 + 1, ((j + 1) * bs) | 0);
+          for (let i = 0; i < IMG_N; i++) {
+            const x0 = (i * bs) | 0, x1 = Math.max(x0 + 1, ((i + 1) * bs) | 0);
+            let sum = 0, mx = 0, n = 0;
+            for (let y = y0; y < y1; y++) {
+              const row = y * S;
+              for (let x = x0; x < x1; x++) {
+                const k = (row + x) * 4;
+                const L = (d[k] * 0.299 + d[k + 1] * 0.587
+                         + d[k + 2] * 0.114) / 255;
+                sum += L; if (L > mx) mx = L; n++;
+              }
+            }
+            const mean = sum / n, keep = mx * LINE_KEEP;
+            a[j * IMG_N + i] = mean > keep ? mean : keep;
+          }
+        }
+        pics[slot] = equalise(a);
+        picsReady++;
+      } catch (e) { pics[slot] = null; }
+    };
+    im.src = src;
+  });
+
+  function picFor(k) {
+    if (!picsReady) return null;
+    const n = pics.length, start = ((k | 0) % n + n) % n;
+    for (let i = 0; i < n; i++) { const p = pics[(start + i) % n]; if (p) return p; }
+    return null;
+  }
+  function toneAt(pic, u, v) {
+    const i = u < 0 ? 0 : u > 0.999 ? IMG_N - 1 : (u * IMG_N) | 0;
+    const j = v < 0 ? 0 : v > 0.999 ? IMG_N - 1 : (v * IMG_N) | 0;
+    return pic[j * IMG_N + i];
+  }
+
+  // ---- the bubble a project dot opens into --------------------------------
+  const IMG_PITCH  = 2.2;   // css px between the picture's strokes
+  const SHOW_SWELL = 3.6;   // how far a dot grows while it shows its cover
+  const SHOW_IN    = 13;    // how fast it opens
+  const SHOW_OUT   = 7;     // and closes, more gently
+
+  let shown = [];           // one entry per ring dot, 0 closed, 1 open
+  let ringNow = null;       // where the six are this frame
+
+  function pictureDisc(ctx, pic, R, cx, cy, weight) {
+    const P = IMG_PITCH, wMax = P * 0.94, hw = wMax / 2;
+    const S = P * 0.72, left = cx - R, top = cy - R, span = R * 2;
+    for (let c = Math.ceil((left + hw) / P); c <= (cx + R - hw) / P; c++) {
+      const bx = c * P;
+      const off = Math.abs(bx - cx) + hw;
+      if (off >= R) continue;
+      const h = Math.sqrt(R * R - off * off);
+      const yEnd = cy + h, u = (bx - left) / span;
+      for (let yy = cy - h; yy < yEnd; yy += S) {
+        const t = toneAt(pic, u, (yy + S / 2 - top) / span);
+        const w = wMax * (IMG_MIN + (1 - IMG_MIN) * t) * weight;
+        if (w < 0.14) continue;
+        ctx.rect(bx - w / 2, yy, w, Math.min(S, yEnd - yy) + 0.04);
+      }
+    }
+  }
+
   // ---- the field's state ---------------------------------------------------
   // Four flat arrays rather than an object per dot: there are thousands of
   // them and they are walked every frame.
@@ -126,11 +247,43 @@
     moving = false;
   }
 
+  const isRing = () => window.ASCIIShape && window.ASCIIShape.ring
+    && window.ASCIIControls && window.ASCIIControls.shape
+    && window.ASCIIControls.shape() === "circle";
+
   function begin(ctx, state) {
     const dt = Math.min(0.05, state.dt || 1 / 60);
     const cols = state.cols, rows = state.rows;
     ensure(cols, rows);
     focusOn = state.near || 0;
+
+    // The circle is six project dots on a ring, and they do not get shoved
+    // about — hovering one opens it. Hit-tested against where the ring says
+    // they are, not against the grid's lattice: these are not on the lattice,
+    // and testing against it would open the wrong one.
+    if (isRing()) {
+      ringNow = window.ASCIIShape.ring();
+      if (shown.length !== ringNow.length) shown = ringNow.map(() => 0);
+      let over = -1;
+      if (state.inside) {
+        let best = Infinity;
+        for (let k = 0; k < ringNow.length; k++) {
+          const d = Math.hypot(state.hx - ringNow[k].x, state.hy - ringNow[k].y);
+          if (d < ringNow[k].r * 2.1 && d < best) { best = d; over = k; }
+        }
+      }
+      moving = false;
+      for (let k = 0; k < shown.length; k++) {
+        const want = k === over ? 1 : 0;
+        const rate = want ? SHOW_IN : SHOW_OUT;
+        shown[k] += (want - shown[k]) * Math.min(1, dt * rate);
+        if (shown[k] < 0.004) shown[k] = 0;
+        if (shown[k] > 0) moving = true;
+      }
+      ctx.beginPath();
+      return;
+    }
+    ringNow = null;
 
     // How fast the hand is going, from where it was last frame. This is what
     // separates resting a cursor on the piece from sweeping through it.
@@ -204,6 +357,20 @@
 
   function dot(ctx, x, y, r, cell) {
     const i = cell | 0;
+
+    if (ringNow) {
+      // The dot fades out as its own bubble comes up over it, so the two are
+      // never both there at once.
+      const k = i < shown.length ? shown[i] : 0;
+      if (k > 0.985) return;
+      r *= 1 - k;
+      if (r < 0.15) return;
+      if (hatching()) { strokes(ctx, x, y, r, cell); return; }
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      return;
+    }
+
     if (i >= 0 && i < count) { x += dx[i]; y += dy[i]; }
 
     // The whole field swells while the pointer is in it. Only the dots grow —
@@ -217,6 +384,18 @@
   }
 
   function render(ctx) {
+    // The covers go into the same path as the dots and are filled with them,
+    // so there is still one fill for the whole frame.
+    if (ringNow) {
+      for (let k = 0; k < ringNow.length; k++) {
+        const open = shown[k];
+        if (open <= 0.004) continue;
+        const pic = picFor(ringNow[k].pic);
+        if (!pic) continue;
+        const R = ringNow[k].r * (1 + (SHOW_SWELL - 1) * open);
+        pictureDisc(ctx, pic, R, ringNow[k].x, ringNow[k].y, open);
+      }
+    }
     ctx.fill();
   }
 

@@ -93,6 +93,36 @@
   const WAVE_SPEED  = 0.85;  // phase advance per second
   const WAVE_SPHERE = 0.30;  // how much sphere shading is kept under it
 
+  // ---- the circle, as projects ---------------------------------------------
+  // The circle shape no longer fills itself with dots. It carries one dot per
+  // project, set evenly round a ring, and hovering one opens the work it
+  // stands for. Six of them, on the hour positions of a clock face with the
+  // first at twelve — evenly spaced by construction rather than by a lattice
+  // that happens to land near the right places.
+  const RING_N     = 6;     // dots on the ring
+  const RING_R     = 0.62;  // ring radius, as a share of the disc's
+  const RING_DOT   = 6.0;   // how much bigger these dots are than grid dots
+
+  function ringAt(k) {
+    const R = Math.min(W, H) * sizeNow() * RING_R;
+    const a = -Math.PI / 2 + k * 2 * Math.PI / RING_N;   // first one at twelve
+    return [W / 2 + Math.cos(a) * R, H / 2 + Math.sin(a) * R];
+  }
+
+  // Where the six are and how big, for whoever is drawing the bubbles. Read
+  // from here rather than from the grid, because the grid's own idea of
+  // where a cell sits is a lattice position and these are not on the lattice.
+  function ring() {
+    const C = window.ASCIIControls;
+    const r = (C && C.dotRadius ? C.dotRadius() : 3) * RING_DOT;
+    const out = [];
+    for (let k = 0; k < RING_N; k++) {
+      const p = ringAt(k);
+      out.push({ x: p[0], y: p[1], r: r, pic: k });
+    }
+    return out;
+  }
+
   // ---- drag to spin --------------------------------------------------------
   // Grab the field and it turns on its vertical axis, the way the orb globe
   // does. Let go mid-drag and it carries on and slows to rest, so a flick
@@ -189,6 +219,7 @@
   // globe, which uses it for the whole of its modelling.
   function scaleAt(x, y) {
     const shape = shapeNow();
+    if (shape === "circle") return RING_DOT;
     if (shape !== "globe" && shape !== "wave") return 1;
     const R = Math.min(W, H) * sizeNow();
     const nx = (x - W / 2) / R, ny = (y - H / 2) / R;
@@ -312,6 +343,16 @@
   // without moving the row's centre off the axis. Shifting odd rows while
   // keeping the same count is what used to leave the edges ragged.
   function place(col, row, cols, rows, cw, ch, out) {
+    // The circle keeps only its six. Every other cell is refused, so the
+    // grid machinery still runs and still draws, it just has almost nothing
+    // left to draw.
+    if (shapeNow() === "circle") {
+      const k = row * cols + col;
+      if (k >= RING_N) return false;
+      const p = ringAt(k);
+      out[0] = p[0]; out[1] = p[1];
+      return true;
+    }
     const n = cols - (row & 1);
     if (col >= n) return false;          // the spare cell on a short row
     out[0] = W / 2 + (col - (n - 1) / 2) * cw;
@@ -331,7 +372,8 @@
 
   function covers(x, y, r) {
     const shape = shapeNow();
-    if (shape === "circle" || shape === "globe" || shape === "wave") {
+    if (shape === "circle") return true;    // place() already picked them
+    if (shape === "globe" || shape === "wave") {
       return Math.hypot(x - W / 2, y - H / 2) + r <= Math.min(W, H) * sizeNow();
     }
     return sample(x - W / 2, y - H / 2, r * 2, r * 2) > 0;
@@ -375,12 +417,15 @@
     // wave animates on its own, so the rendering can never tell you whether
     // a throw has finished — this can.
     turn: () => ({ angle: spin + drag, coasting: fling, held: dragging }),
+    ring: ring,
+    ringCount: () => RING_N,
     // controls.js calls this when the circleSize dial moves, before it asks
     // ascii-wake to rebuild the grid against the new stencil.
     redraw: draw,
     label: () => {
       const shape = shapeNow();
-      const what = shape === "circle" ? "A circle of dots"
+      const what = shape === "circle"
+        ? "Six dots in a ring, one for each project"
         : shape === "globe" ? "A turning globe, drawn in dots of five sizes"
         : shape === "wave" ? "A field of dots in five sizes, rippling in and out"
         : "The word " + shape + ", drawn in dots";
