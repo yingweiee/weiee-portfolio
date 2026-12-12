@@ -1,10 +1,15 @@
 <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-<!-- A receipt with a torn foot, not the wordmark. The marks render at
-     LOGO_SIZE 0.4 of a disc and in one flat colour, where nine letters
-     inside an ellipse close up into a smudge; a silhouette survives. -->
-<path fill-rule="evenodd" clip-rule="evenodd" fill="white"
-      d="M8 4H24V25L22 28L20 25L18 28L16 25L14 28L12 25L10 28L8 25V4Z
-         M11 9H21V11H11V9Z
-         M11 13.5H21V15.5H11V13.5Z
-         M11 18H17V20H11V18Z"/>
+<!-- Receiptor's own favicon, taken from the app rather than drawn here.
+     The renderer floods any mark with LOGO_INK through source-in, so the
+     black stroke in this file is only there to be opaque; what shows is
+     the ink. That is also why the light variant and not the dark one:
+     black is the safer thing to composite against. -->
+<g clip-path="url(#clip0_17993_9526)">
+<path d="M15.7999 23.313C16.2782 16.9514 16.7428 12.009 16.2726 7.02893C16.0839 5.03083 15.0384 3.69658 14.3578 3.15998C13.0054 2.09361 13.3035 10.7715 13.9566 16.1216C14.1506 17.7103 15.211 18.7872 15.5787 19.1088C17.7626 21.0183 10.1075 13.5706 6.06635 11.6171C3.30402 10.2817 2.70109 11.044 1.88759 11.2697C1.07585 11.4949 2.82703 12.9444 8.6921 14.2078C11.9108 14.9012 15.1485 15.6581 15.7831 15.9265C17.7861 16.7736 12.6494 17.2532 11.0611 18.7597C8.81707 20.8882 7.77812 22.6065 7.05439 23.5692C6.04174 24.9164 11.9681 21.1173 14.5024 19.8362C16.6497 18.7508 16.0494 27.0007 17.4648 29.0898C18.5311 30.6637 16.9198 24.2082 16.3701 21.9941C16.2533 21.5238 16.0823 21.0734 16.3763 21.0065C20.8586 19.9858 26.4175 24.2299 27.0812 24.0563C29.9418 23.3084 16.9141 20.6048 12.2753 19.8753C10.7974 19.643 11.213 19.1218 13.2412 18.2911C18.8504 15.9936 28.1871 12.7797 28.4248 12.2351C24.9445 12.4322 22.2968 13.1677 20.4041 13.7587C19.5229 14.0312 18.8026 14.248 16.9134 14.6393" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="black"/>
+</g>
+<defs>
+<clipPath id="clip0_17993_9526">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
 </svg>

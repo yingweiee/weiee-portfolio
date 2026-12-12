@@ -86,7 +86,7 @@
   // companies use themselves, not the slugs the files are keyed on.
   // In the order the site lists them, so the two cannot drift apart.
   const NAMES = ["Voiceflow", "Reducto", "Colosseum", "David AI",
-                 "Orchestra Bio", "Receiptor"];
+                 "Orchestra Bio", "Receiptor", "Compositions"];
   // What each piece of work actually was, in the same order. Shown after
   // the name in the lighter of the label's two inks, so the pair reads as
   // one line with a subject and a qualifier rather than as two facts of
@@ -99,7 +99,8 @@
                 "Brand, Website",   // Colosseum
                 "Website",          // David AI
                 "Website",          // Orchestra Bio
-                "Own work, 2026"];  // Receiptor
+                "Tool",             // Receiptor
+                "Motion study"];    // Compositions
 
   // Where each one goes, in the same order again. The work is the
   // client's, so the destination is the client's own site rather than a
@@ -113,7 +114,8 @@
                  "https://www.colosseum.com",   // Colosseum
                  "https://www.withdavid.ai",    // David AI
                  "https://www.orchestra.bio",   // Orchestra Bio
-                 "https://receiptor-app.vercel.app"];  // Receiptor
+                 "https://receiptor-app.vercel.app",   // Receiptor
+                 ""];                           // Compositions, nowhere to go
 
   const IMG_SETS = [
     ["/wake/assets/work-voiceflow.webp",
@@ -153,14 +155,53 @@
     // app itself rather than to somebody's site, and the WORK line says so
     // instead of naming a service.
     //
-    // Three states of the same receipt -- the list, the doodle, the halftone
-    // photograph -- because the receipt IS the product and what changes
-    // between them is what you can put on one. All three are near-white
-    // paper: 0.932, 0.924 and 0.828 against the 0.15 the teaser asks, the
-    // brightest covers in the set by a distance.
-    ["/wake/assets/work-receiptor.webp",
-     "/assets/works/receiptor/receiptor-asset-02.webp",
-     "/assets/works/receiptor/receiptor-asset-03.webp"]
+    // Eight, and the only set here that shows the TOOL and not just its
+    // output. Receiptor is the one project a visitor can go and use, so the
+    // glimpses carry the panel as well as the paper: the list controls and
+    // their amount/checkbox/none switch, the photo panel with grain and
+    // hatch pitch, the save row. Between them the receipts show what those
+    // settings do -- a numbered list against a checkbox one, a portrait at
+    // 6 dots of hatch against the same at 9.
+    //
+    // Every one is near-white paper, 0.81 to 0.93 against the 0.15 the
+    // teaser asks: the brightest set on the ring by a distance, and the
+    // exact opposite of Compositions below.
+    ["/wake/assets/work-receiptor.webp",              // list receipt
+     "/assets/works/receiptor/receiptor-asset-02.webp",   // doodle
+     "/assets/works/receiptor/receiptor-asset-03.webp",   // photo, 6 dot
+     "/assets/works/receiptor/receiptor-asset-04.webp",   // list panel
+     "/assets/works/receiptor/receiptor-asset-05.webp",   // checkbox receipt
+     "/assets/works/receiptor/receiptor-asset-06.webp",   // photo, 9 dot
+     "/assets/works/receiptor/receiptor-asset-07.webp",   // photo panel
+     "/assets/works/receiptor/receiptor-asset-08.webp",   // save row
+     // The paper slips. Not an export animation and not a click: press and
+     // HOLD anywhere on the stage that is not the receipt or a control, and
+     // smiley slips spray from the pointer and follow it, thickening the
+     // longer you hold. The handler bails on .receipt, which is why pressing
+     // the receipt itself does nothing.
+     "/assets/works/receiptor/receiptor-asset-09.webp"],  // the slips
+    // Compositions, the motion studies, back from the earlier site. Its
+    // assets there were four clips and nothing still, so these three are
+    // frames pulled out of them to sit beside the cover that already
+    // existed.
+    //
+    // It will never appear in the opening teaser and there is no version of
+    // it that would. TEASE_LIT wants 0.15 and this work is shaders on black:
+    // the cover is 0.018, the frames 0.019 / 0.017 / 0.093, and sampling all
+    // four clips at thirteen points each put the brightest moment anywhere
+    // in the series at 0.111. Orchestra had the same trouble and a daylight
+    // shot to fix it; this one has no bright moment to find. It opens on
+    // hover like everything else.
+    // Ordered brightest first, the same trick Orchestra uses, because the
+    // bubble shows the picture itself and the cover at 0.018 opened as a
+    // black disc on the light page -- a hole in the ring rather than a
+    // project. still-03 at 0.093 is five times the light and is what leads
+    // now. It still does not reach the teaser; nothing here does. It just
+    // stops the one bubble a visitor actually opens from being a void.
+    ["/assets/works/compositions/compositions-still-03.webp",
+     "/wake/assets/work-compositions.jpg",
+     "/assets/works/compositions/compositions-still-01.webp",
+     "/assets/works/compositions/compositions-still-02.webp"]
   ];
   // ---- how the ring answers a bubble, the way Dock does --------------------
   // Two things at once, which is what made Dock read in the original: the
@@ -2244,7 +2285,10 @@
     "/assets/marks/colosseum.svg",
     "/assets/marks/david-ai.svg",
     "/assets/marks/orchestra.svg",
-    "/assets/marks/receiptor.svg"
+    "/assets/marks/receiptor.svg",
+    ""                            // Compositions has no mark, and logoMark
+                                  // returns null on an empty src, so the
+                                  // bubble simply opens on its stills.
   ];
   const LOGO_HUE    = 265;    // where the set starts on the wheel
   const LOGO_SIZE   = 0.4;    // the mark's long side, as a share of the disc
