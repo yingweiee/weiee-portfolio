@@ -5,12 +5,181 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ASCII wake</title>
     <link rel="stylesheet" href="wake/style.css" />
+    <!-- Before anything paints. A stored choice applied after first paint
+         is a flash of the other theme, which on a piece that fades in from
+         the ground colour is the most visible thing on the page. -->
+    <script>try{var t=localStorage.getItem('wake-theme');
+      if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
   </head>
   <body>
     <div id="root"></div>
+
+    <!-- The four corners. Fixed, so they never join the grid that centres
+         the piece, and pointer-transparent except for the one link, so the
+         field still takes a drag that starts over a word. -->
+    <div class="wake-corner wake-corner--tl">
+      <span class="wake-avatar">
+        <img src="/wake/assets/avatar.jpg" alt="" width="96" height="96" />
+      </span>
+      <span class="wake-me">Wei-Ee <span class="wake-soft">Ying</span></span>
+    </div>
+    <div class="wake-corner wake-corner--tr">
+      <a href="https://x.com/weieeying" target="_blank" rel="noopener"
+        title="X" aria-label="X">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.65l-5.21-6.82-5.96 6.82H1.68l7.73-8.84L1.25 2.25h6.82l4.71 6.23 5.46-6.23Zm-1.16 17.52h1.83L7.01 4.13H5.04l12.04 15.64Z"/>
+        </svg>
+      </a>
+      <a href="mailto:weieey@airfoil.studio" title="Email"
+        aria-label="Email">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+          aria-hidden="true">
+          <rect x="1.7" y="3.2" width="20.6" height="17.6" rx="2.7"/>
+          <path d="M2.9 5.9 12 13l9.1-7.1"/>
+        </svg>
+      </a>
+    </div>
+
+    <!-- Icons only, so the three of them have to read as one control
+         rather than as three buttons: the pill holds them together and the
+         lit key says which you are in. The chip is a sibling, not a
+         background on the pressed button, because it has to travel. -->
+    <div class="wake-theme" role="group" aria-label="Colour theme">
+      <div class="wake-theme-chip" aria-hidden="true"></div>
+      <button type="button" data-theme="light" aria-pressed="false"
+        title="Light" aria-label="Light">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.4v2.2M12 19.4v2.2M4.3 4.3l1.6 1.6M18.1 18.1l1.6 1.6M2.4 12h2.2M19.4 12h2.2M4.3 19.7l1.6-1.6M18.1 5.9l1.6-1.6"/>
+        </svg>
+      </button>
+      <button type="button" data-theme="dark" aria-pressed="false"
+        title="Dark" aria-label="Dark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+          aria-hidden="true">
+          <path d="M20.3 14.2A8.4 8.4 0 1 1 9.8 3.7a6.7 6.7 0 0 0 10.5 10.5Z"/>
+        </svg>
+      </button>
+      <button type="button" data-theme="system" aria-pressed="false"
+        title="System" aria-label="Follow system">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+          aria-hidden="true">
+          <rect x="2.8" y="4.2" width="18.4" height="12.6" rx="2.2"/>
+          <path d="M8.6 20.4h6.8M12 16.8v3.6"/>
+        </svg>
+      </button>
+    </div>
     <script src="wake/shape.js"></script>
     <script src="wake/controls.js"></script>
     <script src="wake/bubbles.js"></script>
+    <!-- The "See all" toggle, hidden for now. The globe itself is still
+         in bubbles.js and still reachable as ASCIIBubbles.seeAll(true);
+         this line is all that puts a button on the page. -->
+    <!-- <script src="wake/seeall.js"></script> -->
     <script src="wake/ascii-wake.js"></script>
+
+    <script>
+      // The toggle. It writes data-theme on <html>, which is the switch the
+      // stylesheet was already built around -- :root[data-theme=dark] and
+      // :root[data-theme=light] were there before this control was, for
+      // overriding the system preference by hand.
+      //
+      // Following the system is the ABSENCE of that attribute, not a third
+      // value of it, so choosing it removes the attribute and forgets the
+      // stored answer rather than writing something new. Which key is lit
+      // is therefore what was CHOSEN, not what is in effect: with the
+      // system picked and the system dark, the lit key is the monitor and
+      // not the moon, because the question the control answers is which of
+      // the three you are on.
+      (function () {
+        var root = document.documentElement;
+        var box = document.querySelector('.wake-theme');
+        if (!box) return;
+        var chip = box.querySelector('.wake-theme-chip');
+        var btns = box.querySelectorAll('button[data-theme]');
+        var busy = false;
+        function chosen() {
+          try { return localStorage.getItem('wake-theme') || 'system'; }
+          catch (e) { return root.dataset.theme || 'system'; }
+        }
+        function show() {
+          var now = chosen(), at = 0;
+          for (var i = 0; i < btns.length; i++) {
+            var on = btns[i].dataset.theme === now;
+            btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+            if (on) at = i;
+          }
+          // 28 of button and 2 of gap: read off the elements rather than
+          // written twice, so the stylesheet stays the only place the size
+          // is decided.
+          var step = btns.length > 1
+            ? btns[1].offsetLeft - btns[0].offsetLeft
+            : 0;
+          chip.style.transform = 'translateX(' + (at * step) + 'px)';
+        }
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].addEventListener('click', function () {
+            var want = this.dataset.theme;
+            var apply = function () {
+              try {
+                if (want === 'system') localStorage.removeItem('wake-theme');
+                else localStorage.setItem('wake-theme', want);
+              } catch (e) {}
+              if (want === 'system') delete root.dataset.theme;
+              else root.dataset.theme = want;
+              show();
+            };
+            // The old theme collapses to a point in the middle and the
+            // new one is simply behind it -- so what the eye follows is
+            // the page you were on leaving, rather than two crossfading.
+            // The browser takes the picture; if it cannot, the swap just
+            // happens, which is what it did before.
+            var still = false;
+            try {
+              still = window.matchMedia('(prefers-reduced-motion: reduce)')
+                        .matches;
+            } catch (e) {}
+            if (still || !document.startViewTransition) { apply(); return; }
+            // Which way it should go, decided BEFORE the swap and read by
+            // the stylesheet off the root. 'system' has to be resolved to
+            // the theme it actually lands on, or choosing it would animate
+            // by its own name rather than by where it takes you.
+            var to = want;
+            if (to === 'system') {
+              to = 'light';
+              try {
+                if (window.matchMedia('(prefers-color-scheme: dark)').matches)
+                  to = 'dark';
+              } catch (e) {}
+            }
+            // A second click while one is still running would cut that
+            // one off mid-circle, which reads as a glitch rather than as
+            // a faster swap. The quick second change just happens.
+            if (busy) { apply(); return; }
+            busy = true;
+            root.dataset.swap = to;
+            var done = function () { busy = false; delete root.dataset.swap; };
+            var vt = document.startViewTransition(apply);
+            vt.finished.then(done, done);
+          });
+        }
+        show();
+        // Placed first, animated after. Reading offsetWidth between the two
+        // forces the layout the browser would otherwise batch, so the
+        // starting position is a fact before the transition exists.
+        void box.offsetWidth;
+        box.classList.add('is-ready');
+
+        // The corner dot, drawn by the piece's own renderer.
+        try {
+          if (window.ASCIIBubbles && window.ASCIIBubbles.avatar)
+            window.ASCIIBubbles.avatar(document.querySelector('.wake-avatar'));
+        } catch (e) {}
+      })();
+    </script>
   </body>
 </html>

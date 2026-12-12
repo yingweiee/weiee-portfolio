@@ -20,3 +20,19 @@ assets/**/*.png
 # The previous version of the site. Kept in the repo, not published — drop
 # this line to serve it at /v1/.
 v1/
+
+# Fleet's reference images. Local-only test covers; see the README in there.
+wake/assets/env/
+
+# Built by tools/bundle.mjs --env, which inlines Fleet's reference images.
+# Reproducible from source in one command, and must not be committed or
+# served while it carries pictures that are not ours.
+default.html
+
+# Built by tools/inline-covers.mjs --env, which inlines Fleet's reference
+# images. orbs.html itself is tracked and served and carries none of them;
+# this variant exists only to be looked at locally, and must not be
+# committed or deployed.
+orbs-env.html
+
+_ref/

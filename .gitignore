@@ -3,3 +3,21 @@ node_modules/
 .DS_Store
 .vercel
 .env*
+
+# Fleet's reference images — local test fixtures only, not ours to ship.
+wake/assets/env/
+
+# Built by tools/bundle.mjs --env, which inlines Fleet's reference images.
+# Reproducible from source in one command, and must not be committed or
+# served while it carries pictures that are not ours.
+default.html
+
+# Built by tools/inline-covers.mjs --env, which inlines Fleet's reference
+# images. orbs.html itself is tracked and served and carries none of them;
+# this variant exists only to be looked at locally, and must not be
+# committed or deployed.
+orbs-env.html
+
+# The built workshop page the dev server serves at "/" -- a build artifact,
+# and it carries the env images.
+_ref/

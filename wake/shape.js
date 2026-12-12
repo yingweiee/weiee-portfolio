@@ -16,8 +16,11 @@
 
   const shapeNow = () => (window.ASCIIControls && window.ASCIIControls.shape)
     ? window.ASCIIControls.shape() : SHAPE;
-  const sizeNow = () => (window.ASCIIControls && window.ASCIIControls.circle)
-    ? window.ASCIIControls.circle() : DISC;
+  // The globe and the wave are still sized as a share of the stage. The
+  // circle no longer is: its dots set their own size and the cluster
+  // follows, so there is one control over how big it comes out instead of
+  // two that fought each other.
+  const sizeNow = () => DISC;
   // The stage. A circle wants a square, and it has to be big enough that the
   // circle has somewhere to grow into — at the old 360x240 it was already
   // nearly as tall as the canvas allowed. ascii-wake reads these too.
@@ -94,33 +97,104 @@
   const WAVE_SPHERE = 0.30;  // how much sphere shading is kept under it
 
   // ---- the circle, as projects ---------------------------------------------
-  // The circle shape no longer fills itself with dots. It carries one dot per
-  // project, set evenly round a ring, and hovering one opens the work it
-  // stands for. Six of them, on the hour positions of a clock face with the
-  // first at twelve — evenly spaced by construction rather than by a lattice
-  // that happens to land near the right places.
-  const RING_N     = 6;     // dots on the ring
-  const RING_R     = 0.62;  // ring radius, as a share of the disc's
-  const RING_DOT   = 6.0;   // how much bigger these dots are than grid dots
+  // One dot per project, on ASCII wake's own lattice: staggered rows, odd
+  // rows shifted half a column, every row centred on the same axis. That is
+  // place()'s rule applied to a couple of dozen dots instead of a thousand.
+  //
+  // Rows of 3-4-5-4-3 — nineteen, which is a centred hexagonal number, so
+  // the cluster is symmetric about both axes and about its diagonals. Eight
+  // in a 3-2-3 block read as a square patch and eight on a ring read as a
+  // loading spinner; neither was a circle. Nineteen is the smallest hex
+  // cluster with enough rings to read as one.
+  //
+  // Every dot the same size, so the hexagon's corners stay on and the
+  // cluster reads as a hexagon rather than a circle. The falloff that used
+  // to round it off is kept here at zero rather than torn out, since it is
+  // one number either way.
+  const RING_ROWS  = [3, 4, 5, 4, 3];
+  const RING_N     = 19;
+  const RING_DOT   = 6.0;   // how much bigger these are than grid dots
+  // How far apart the dots sit, as the daylight between two neighbours
+  // measured in dot diameters: 0 has them touching, 1 leaves a whole dot
+  // of air between each pair. The lattice pitch falls out of it, which is
+  // why there is no second dial fighting this one -- the dots are the size
+  // dotSize says and the cluster is however big holding them that far
+  // apart makes it.
+  const RING_GAP   = 0.35;  // the fallback; the gap dial drives this
+  // The same thing as a dot's share of the pitch, which is what the
+  // geometry actually wants: pitch = diameter + gap, so the share is
+  // 1 / (2 + 2 gap). At the 0.35 default it is 0.370; it was fixed at 0.40
+  // -- a gap of 0.25 -- for as long as it could not be dialled.
+  function ringFit() {
+    const C = window.ASCIIControls;
+    const g = C && C.dotGap ? C.dotGap() : RING_GAP;
+    return 1 / (2 * (1 + Math.max(0, g)));
+  }
+  const RING_FALL  = 0;     // how much smaller the outermost dot is
+  const RING_CURVE = 1.5;   // how a falloff would be distributed, if any
 
-  function ringAt(k) {
-    const R = Math.min(W, H) * sizeNow() * RING_R;
-    const a = -Math.PI / 2 + k * 2 * Math.PI / RING_N;   // first one at twelve
-    return [W / 2 + Math.cos(a) * R, H / 2 + Math.sin(a) * R];
+  // Dot size alone decides, so a ring dot comes out at exactly
+  // dotSize * RING_DOT and the cluster is however big that makes it.
+  // The stage is still a limit, but a limit is all it is: the furthest dot
+  // sits two pitches out along the middle row and its own radius has to
+  // clear the edge, so past that point the canvas cannot hold what the dial
+  // is asking for and the cluster stops growing rather than walking off it.
+  function ringPitch() {
+    const C = window.ASCIIControls;
+    const want = (C && C.dotRadius ? C.dotRadius() : 3) * RING_DOT;
+    const fit = ringFit();
+    const reach = (RING_ROWS[Math.floor(RING_ROWS.length / 2)] - 1) / 2;
+    const room = (Math.min(W, H) / 2) / (reach + fit);
+    return Math.min(room, want / fit);
   }
 
-  // Where the six are and how big, for whoever is drawing the bubbles. Read
-  // from here rather than from the grid, because the grid's own idea of
-  // where a cell sits is a lattice position and these are not on the lattice.
+  // Where the dots are and how big. Read from here rather than from the grid,
+  // because the grid walks every cell of a lattice sized for thousands and
+  // these are a couple of dozen placed deliberately.
   function ring() {
-    const C = window.ASCIIControls;
-    const r = (C && C.dotRadius ? C.dotRadius() : 3) * RING_DOT;
+    const p = ringPitch();
+    const rowH = p * 0.8660254;
+    const base = p * ringFit();
+    const rows = RING_ROWS.length;
+    const reach = (RING_ROWS[Math.floor(rows / 2)] - 1) / 2 * p;
     const out = [];
-    for (let k = 0; k < RING_N; k++) {
-      const p = ringAt(k);
-      out.push({ x: p[0], y: p[1], r: r, pic: k });
+    // Only the inner seven carry a project: the centre dot and the six
+    // around it, one lattice step out. The twelve on the outside are
+    // placeholders -- they take part in the wave, they rise onto the
+    // sphere, and they are not hoverable and open into nothing. Taken
+    // from the geometry rather than from a list of indices, so changing
+    // RING_ROWS cannot quietly hand a project to the wrong dot.
+    //
+    // A holder's pic counts holders, so the seven cycle the projects
+    // 0,1,2,3,0,1,2 and every project is on the board. A placeholder
+    // keeps its own slot number, which is only ever a texture.
+    let hold = 0;
+    for (let j = 0; j < rows; j++) {
+      const n = RING_ROWS[j];
+      const y = H / 2 + (j - (rows - 1) / 2) * rowH;
+      for (let i = 0; i < n; i++) {
+        const x = W / 2 + (i - (n - 1) / 2) * p;
+        const q = Math.hypot(x - W / 2, y - H / 2);
+        const d = q / reach;
+        const k = 1 - RING_FALL * Math.pow(Math.min(1, d), RING_CURVE);
+        const holds = q <= p * 1.01;
+        out.push({ x: x, y: y, r: base * k, holds: holds,
+                   pic: holds ? hold++ : out.length });
+      }
     }
     return out;
+  }
+
+  // The dot nearest a point, so the size the grid draws and the size the
+  // hover tests against can never disagree.
+  function ringNear(x, y) {
+    const set = ring();
+    let best = set[0], bd = Infinity;
+    for (const d of set) {
+      const q = (d.x - x) * (d.x - x) + (d.y - y) * (d.y - y);
+      if (q < bd) { bd = q; best = d; }
+    }
+    return best;
   }
 
   // ---- drag to spin --------------------------------------------------------
@@ -219,7 +293,14 @@
   // globe, which uses it for the whole of its modelling.
   function scaleAt(x, y) {
     const shape = shapeNow();
-    if (shape === "circle") return RING_DOT;
+    if (shape === "circle") {
+      // Whatever ring() settled on for the dot at this spot, expressed
+      // against the dial's radius — the grid multiplies by that, and the two
+      // have to agree or the dot drawn is not the dot being hit-tested.
+      const C = window.ASCIIControls;
+      const base = C && C.dotRadius ? C.dotRadius() : 3;
+      return base > 0 ? ringNear(x, y).r / base : 1;
+    }
     if (shape !== "globe" && shape !== "wave") return 1;
     const R = Math.min(W, H) * sizeNow();
     const nx = (x - W / 2) / R, ny = (y - H / 2) / R;
@@ -348,9 +429,9 @@
     // left to draw.
     if (shapeNow() === "circle") {
       const k = row * cols + col;
-      if (k >= RING_N) return false;
-      const p = ringAt(k);
-      out[0] = p[0]; out[1] = p[1];
+      const set = ring();
+      if (k >= set.length) return false;
+      out[0] = set[k].x; out[1] = set[k].y;
       return true;
     }
     const n = cols - (row & 1);
@@ -419,8 +500,8 @@
     turn: () => ({ angle: spin + drag, coasting: fling, held: dragging }),
     ring: ring,
     ringCount: () => RING_N,
-    // controls.js calls this when the circleSize dial moves, before it asks
-    // ascii-wake to rebuild the grid against the new stencil.
+    // controls.js calls this when a dial that changes the stencil moves,
+    // before it asks ascii-wake to rebuild the grid against the new one.
     redraw: draw,
     label: () => {
       const shape = shapeNow();

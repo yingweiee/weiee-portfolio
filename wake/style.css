@@ -11,3 +11,318 @@ body > .dialkit-root { position: fixed; top: 0; left: 0; }
 .wake-nav{position:fixed;left:0;right:0;bottom:18px;z-index:5;display:flex;gap:22px;justify-content:center;font:12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
 .wake-nav a{color:var(--ink);opacity:.42;text-decoration:none;padding:6px 4px;transition:opacity .18s}
 .wake-nav a:hover,.wake-nav a:focus-visible{opacity:1}
+
+/* The four corners. The type is the TOOLTIP's, exactly -- same stack, same
+   13px, same 500 weight -- because the pill and these are the only places
+   on the page that use words at all, and two typefaces in a piece this
+   quiet would read as two pieces. The tooltip's two inks carry over with
+   it: the name at full strength, the rest at the 0.70 the pill gives its
+   second half. Set in var(--ink) rather than the pill's literal #f4f2ee,
+   because the pill is always dark and the page is not.
+
+   Fixed, like .wake-nav above, so they stay out of the grid that centres
+   the canvas. Pointer-transparent apart from the link: a drag that begins
+   over a word still belongs to the field. */
+.wake-corner{position:fixed;z-index:4;--dim:.70;
+  font:400 13px/1.3 system-ui,-apple-system,"SF Pro Text","Helvetica Neue",sans-serif;
+  color:var(--ink);opacity:var(--dim);
+  pointer-events:none;user-select:none;-webkit-user-select:none}
+/* Interactive, so it has to take the pointer. The corners as a group are
+   pointer-events:none so the field underneath stays reachable through
+   them -- which silently meant the avatar could never be hovered at all.
+   Only this corner opts back in, and only over the ~80px it occupies. */
+.wake-corner--tl{top:26px;left:26px;--dim:1;
+  display:flex;align-items:center;gap:9px;pointer-events:auto}
+.wake-corner--tr{top:23px;right:20px;display:flex;align-items:center;gap:2px}
+
+/* The avatar. Small enough to be punctuation before the name rather than a
+   picture on the page -- it sits on the cap height of 13px type, so 22px is
+   already the largest it can be without becoming the thing you look at
+   first.
+
+   The wave over it is the piece in miniature. The field behind is built out
+   of a travelling wave and the dots are read through it; this is the same
+   idea at the size of a full stop, four lines rather than sixty-four, and
+   it is there to tie the face to the work rather than to be noticed on its
+   own. Overlay blending rather than a flat white, so it rides the tones
+   already in the photograph instead of laying a grid on top of them. */
+.wake-avatar{position:relative;flex:none;width:22px;height:22px;display:block}
+/* Only a source for the canvas now -- the face on the page is drawn, not
+   placed. Kept in the document so the bundler still inlines it. */
+.wake-avatar img{display:none}
+/* Centred on the 22px box and larger than it, so the orb has room to grow
+   without a single pixel of it being in the layout: nothing beside it can
+   move, because as far as the flex row is concerned nothing changed. */
+.wake-avatar-dot{position:absolute;top:50%;left:50%;
+  width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none}
+.wake-corner--tl{cursor:default}
+
+/* The three marks. Same 16px box and the same resting-to-full opacity as
+   the keys in the toggle, so the two sets of icons on the page read as one
+   decision. Filled rather than stroked because two of them are somebody
+   else's logo and a stroked version of a solid mark is a wrong logo. */
+/* Name then place, which is the tooltip's own hierarchy worn in the
+   corner: the thing itself at full strength and what qualifies it a step
+   back, exactly as the pill sets a project against its kind of work. The
+   same 0.70 does the stepping back in both. */
+/* One name, one phrase: the surname steps back inside the line rather
+   than sitting apart from it, so the space between the two words is an
+   ordinary word space and not a gap you could mistake for two things. */
+.wake-soft{opacity:.70}
+
+/* The mark keeps its 16px and its 14px of air from its neighbour; what is
+   new is the 28px square it sits in the middle of, which is the thing
+   that lights up. Sideways the corner pulls in by the 6px the square
+   adds, so the glyph still ends 26px from the window edge.
+
+   Vertically it is set against the AVATAR, not against its own old
+   position: 23px puts the glyph centres on 37, where the avatar's centre
+   has always been, and the two corners finally sit on one line. They
+   were 3px apart before any of this -- the left corner is as tall as the
+   22px avatar while the right was only as tall as a 16px glyph, and each
+   was measuring 26px down from the top on its own.
+
+   28px also clears the 24px minimum for a pointer target, which a bare
+   16px glyph never did. */
+.wake-corner--tr a{display:flex;align-items:center;justify-content:center;
+  width:28px;height:28px;border-radius:9px;
+  transition:opacity .18s,background-color .18s}
+.wake-corner--tr svg{width:16px;height:16px;display:block}
+.wake-corner--tr a:hover,.wake-corner--tr a:focus-visible{
+  background:rgba(128,128,128,0.14);
+  background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.wake-corner a{color:inherit;text-decoration:none;opacity:.70;
+  pointer-events:auto;transition:opacity .18s}
+.wake-corner a:hover,.wake-corner a:focus-visible{opacity:1}
+
+/* They arrive after the piece does. The field takes about half a second to
+   come forward and the glimpses another half; words already sitting there
+   while that happens are the first thing read, and the piece becomes the
+   thing behind the text. Held back one second, they are what you find once
+   it has finished. The keyframe ends on var(--dim) rather than a number so
+   the one that fades up to full and the ones that fade up to 0.70 can share
+   a single animation. */
+@keyframes wake-corner-in{from{opacity:0}to{opacity:var(--dim)}}
+@media (prefers-reduced-motion: no-preference){
+  .wake-corner{animation:wake-corner-in .6s ease-out 1s both}
+}
+@media (max-width:640px){
+  .wake-corner--tl{top:16px;left:16px}
+  .wake-corner--tr{top:13px;right:10px}
+  .wake-theme{bottom:16px}
+}
+
+/* The pill, once, for both of them. There are two pills on this page: the
+   tooltip that follows the pointer, drawn on canvas, and this toggle,
+   drawn in the DOM. They are meant to read as one object in two media, so
+   the colours live here and bubbles.js reads these same four properties
+   off :root rather than keeping its own copy. The dark values ARE what was
+   hard-coded in bubbles.js before -- #212121 came from the DialKit panel
+   inner, and the rest with it.
+
+   Light mode is not the dark values inverted. The hairline goes to black
+   at the same 10%, but the drop shadow does not: 45% black under a white
+   pill on a near-white page is a bruise, where on the dark page it was
+   just lift. */
+:root{--tip-bg:#fff;--tip-edge:rgba(0,0,0,.10);--tip-fg:#16181a;
+  --tip-fg2:rgba(0,0,0,.60);--tip-shadow:rgba(0,0,0,.14);
+  --tip-chip:rgba(0,0,0,.06);--dot-gamma:1.55}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light]){
+  --tip-bg:#212121;--tip-edge:rgba(255,255,255,.10);--tip-fg:#f4f2ee;
+  --tip-fg2:rgba(255,255,255,.70);--tip-shadow:rgba(0,0,0,.45);
+  --tip-chip:rgba(255,255,255,.09);--dot-gamma:1}}
+:root[data-theme=dark]{--tip-bg:#212121;--tip-edge:rgba(255,255,255,.10);
+  --tip-fg:#f4f2ee;--tip-fg2:rgba(255,255,255,.70);
+  --tip-shadow:rgba(0,0,0,.45);--tip-chip:rgba(255,255,255,.09);
+  --dot-gamma:1}
+
+/* The toggle itself. Square buttons, because three of them in a row at
+   26x20 read as a strip of segments and at 28x28 they read as three keys
+   -- and an icon with no word beside it wants even air around it, not a
+   letterbox. */
+.wake-theme{position:fixed;z-index:4;bottom:26px;left:50%;
+  transform:translateX(-50%);display:flex;gap:2px;padding:3px;
+  border-radius:9px;background:var(--tip-bg);
+  border:1px solid var(--tip-edge);--dim:1;opacity:var(--dim)}
+.wake-theme button{position:relative;z-index:1;appearance:none;
+  -webkit-appearance:none;border:0;margin:0;padding:0;
+  width:28px;height:28px;border-radius:6px;background:transparent;
+  color:var(--tip-fg);opacity:.5;cursor:pointer;
+  display:grid;place-items:center;
+  transition:opacity .18s,background-color .18s}
+.wake-theme button:hover{opacity:.8}
+
+.wake-theme button[aria-pressed=true]{opacity:1}
+.wake-theme button:focus-visible{outline:1px solid var(--tip-fg);
+  outline-offset:2px}
+.wake-theme svg{width:16px;height:16px;display:block}
+
+/* The envelope is solid, and solid all the time -- nothing about these
+   marks changes shape on hover, only their weight. Its flap is a line
+   ACROSS the body, so on a filled shape it has to be knocked back out in
+   whatever sits behind it: the page, or the hover chip, which is a known
+   10% of ink over that page and so can be named exactly rather than
+   matched by eye. */
+.wake-corner--tr a[href^="mailto"] svg{fill:currentColor}
+.wake-corner--tr a[href^="mailto"] svg path{stroke:var(--ground)}
+.wake-corner--tr a[href^="mailto"]:hover svg path,
+.wake-corner--tr a[href^="mailto"]:focus-visible svg path{
+  stroke:color-mix(in srgb,var(--ink) 10%,var(--ground))}
+
+/* The lit key is a single chip that MOVES, rather than a background that
+   switches off on one button and on at the next. Those two look identical
+   in a screenshot and completely different in use: the second is a cut,
+   the first is the control answering you. It sits under the icons on its
+   own layer so it can travel across the gaps between them.
+
+   No transition until it has been put in its starting place -- otherwise
+   the first thing the control does on load is slide in from the left,
+   which is a glitch rather than an entrance. */
+.wake-theme-chip{position:absolute;top:3px;left:3px;width:28px;height:28px;
+  border-radius:6px;background:var(--tip-chip);pointer-events:none;z-index:0}
+.wake-theme.is-ready .wake-theme-chip{
+  transition:transform .34s cubic-bezier(.32,.72,0,1)}
+@media (prefers-reduced-motion: reduce){
+  .wake-theme.is-ready .wake-theme-chip{transition:none}
+}
+
+/* It arrives with the corners, for the same reason they do. */
+@media (prefers-reduced-motion: no-preference){
+  .wake-theme{animation:wake-corner-in .6s ease-out 1s both}
+}
+
+/* The theme swap: a circle at the centre, running opposite ways.
+   Going dark the page you are leaving COLLAPSES into the middle and is
+   swallowed. Going light a hole opens at the middle and eats it outward.
+   Same figure both times, so the swap back is the swap out run backwards
+   rather than a second, unrelated animation.
+
+   71% is not a round number chosen to be safe: a percentage radius
+   resolves against hypot(w,h)/sqrt(2) while the farthest corner sits at
+   hypot(w,h)/2, so the corner is always at exactly sqrt(2)/2 = 70.71% of
+   the reference, at every viewport size. 142% -- which this was -- had
+   cleared the screen a third of the way in and spent the rest of the half
+   second growing where nobody could see it.
+
+   The opening hole cannot be a circle(): clipping to a circle keeps what
+   is INSIDE, and no inversion of it exists in the shape functions. So it
+   is a polygon -- the page as a rectangle with a 36-sided ring cut out of
+   it under the even-odd rule, the ring's radius given in vmax so it stays
+   a true circle on any aspect (a percentage would make it an ellipse).
+   Both ends have the same point count, which is what lets CSS interpolate
+   between them at all. Only the OLD snapshot takes styling from me while
+   it runs, and both of these are on it. */
+@keyframes wake-hole{
+  from{clip-path:circle(82% at 50% 50%)}
+  to{clip-path:circle(0% at 50% 50%)}
+}
+@keyframes wake-bloom{
+  from{clip-path:polygon(evenodd,
+    100% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    50% 50%,
+    100% 50%,
+    100% 100%,
+    0% 100%,
+    0% 0%,
+    100% 0%)}
+  to{clip-path:polygon(evenodd,
+    100% 50%,
+    calc(50% + 82.000vmax) 50%,
+    calc(50% + 80.754vmax) calc(50% + 14.239vmax),
+    calc(50% + 77.055vmax) calc(50% + 28.046vmax),
+    calc(50% + 71.014vmax) calc(50% + 41.000vmax),
+    calc(50% + 62.816vmax) calc(50% + 52.709vmax),
+    calc(50% + 52.709vmax) calc(50% + 62.816vmax),
+    calc(50% + 41.000vmax) calc(50% + 71.014vmax),
+    calc(50% + 28.046vmax) calc(50% + 77.055vmax),
+    calc(50% + 14.239vmax) calc(50% + 80.754vmax),
+    50% calc(50% + 82.000vmax),
+    calc(50% - 14.239vmax) calc(50% + 80.754vmax),
+    calc(50% - 28.046vmax) calc(50% + 77.055vmax),
+    calc(50% - 41.000vmax) calc(50% + 71.014vmax),
+    calc(50% - 52.709vmax) calc(50% + 62.816vmax),
+    calc(50% - 62.816vmax) calc(50% + 52.709vmax),
+    calc(50% - 71.014vmax) calc(50% + 41.000vmax),
+    calc(50% - 77.055vmax) calc(50% + 28.046vmax),
+    calc(50% - 80.754vmax) calc(50% + 14.239vmax),
+    calc(50% - 82.000vmax) 50%,
+    calc(50% - 80.754vmax) calc(50% - 14.239vmax),
+    calc(50% - 77.055vmax) calc(50% - 28.046vmax),
+    calc(50% - 71.014vmax) calc(50% - 41.000vmax),
+    calc(50% - 62.816vmax) calc(50% - 52.709vmax),
+    calc(50% - 52.709vmax) calc(50% - 62.816vmax),
+    calc(50% - 41.000vmax) calc(50% - 71.014vmax),
+    calc(50% - 28.046vmax) calc(50% - 77.055vmax),
+    calc(50% - 14.239vmax) calc(50% - 80.754vmax),
+    50% calc(50% - 82.000vmax),
+    calc(50% + 14.239vmax) calc(50% - 80.754vmax),
+    calc(50% + 28.046vmax) calc(50% - 77.055vmax),
+    calc(50% + 41.000vmax) calc(50% - 71.014vmax),
+    calc(50% + 52.709vmax) calc(50% - 62.816vmax),
+    calc(50% + 62.816vmax) calc(50% - 52.709vmax),
+    calc(50% + 71.014vmax) calc(50% - 41.000vmax),
+    calc(50% + 77.055vmax) calc(50% - 28.046vmax),
+    calc(50% + 80.754vmax) calc(50% - 14.239vmax),
+    calc(50% + 82.000vmax) 50%,
+    100% 50%,
+    100% 100%,
+    0% 100%,
+    0% 0%,
+    100% 0%)}
+}
+/* 82, not the 70.71 that exactly reaches a corner. Exactly reaching it
+   means the last corner clears on the very frame the animation ends and
+   the snapshot is thrown away -- and any shortfall at all, a dropped
+   frame or the 0.4% a 36-gon sits inside its own circle, leaves a wedge
+   of the old page to vanish in one step. That pop is the jump. Going
+   past the corner spends the last fifth of the half second off screen
+   and buys a swap with nothing left in it. */
+::view-transition-group(root){animation:none}
+::view-transition-old(root),::view-transition-new(root){
+  mix-blend-mode:normal}
+::view-transition-new(root){animation:none;z-index:1}
+::view-transition-old(root){z-index:2}
+html[data-swap=dark]::view-transition-old(root){
+  animation:wake-hole .55s cubic-bezier(.76,0,.24,1) both}
+html[data-swap=light]::view-transition-old(root){
+  animation:wake-bloom .55s cubic-bezier(.76,0,.24,1) both}
+@media (prefers-reduced-motion: reduce){
+  ::view-transition-old(root),::view-transition-new(root){animation:none}
+}
+}

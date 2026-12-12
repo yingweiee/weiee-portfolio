@@ -34,8 +34,19 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         super().end_headers()
 
+    #: What "/" means. The built single file, not the source page -- that is
+    #: the thing worth looking at, and it is the thing that gets sent on. The
+    #: source page is still right there at /index.html.
+    DEFAULT = "/_ref/work.html"
+
     def send_head(self):
         """Serve a byte range when one is asked for, otherwise behave normally."""
+        if self.path in ("/", ""):
+            target = os.path.join(ROOT, self.DEFAULT.lstrip("/"))
+            # Only if it has been built; otherwise fall through to the
+            # directory listing rather than 404 on an empty checkout.
+            if os.path.isfile(target):
+                self.path = self.DEFAULT
         rng = self.headers.get("Range")
         if not rng:
             return super().send_head()
