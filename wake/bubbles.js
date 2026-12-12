@@ -2153,13 +2153,14 @@
   // What is left of the stack is a dial each, so it can still be taken
   // apart a layer at a time, the way guseul's own panel does it.
   // The fallback is only for a page that loads bubbles.js without controls.js.
-  // Off in the source, and therefore off on the live site. The artifact
-  // and workshop builds flip this one word after bundling, which is the
-  // whole mechanism: one constant rather than a commented-out call, so every
-  // build comes from the same file and committing cannot ship the beam to
-  // weieeying.com by accident. The dial panel, where there is one, overrides
-  // it -- see beamGo.
-  const BEAM_ON = false;
+  // On everywhere now. It was off here while the beam was being built, so
+  // that an ordinary commit could not put a half-tuned effect on
+  // weieeying.com, and the artifact flipped this one word after bundling.
+  // The switch stays rather than going away with the reason for it: one
+  // constant is how you turn the beam off for a build without commenting
+  // out a call, and a commented-out call is the thing that rots. The dial
+  // panel, where there is one, overrides it -- see beamGo.
+  const BEAM_ON = true;
   const GLASS_OFF = { shade: 0.2, chromatic: 0.01, outerStroke: 1,
                       covers: 'work', dots: 'picture', wave: 0.66,
                       bubbleSize: 3, waveSpeed: 1.25, waveScale: 0.4 };
