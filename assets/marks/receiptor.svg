@@ -1,0 +1,10 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- A receipt with a torn foot, not the wordmark. The marks render at
+     LOGO_SIZE 0.4 of a disc and in one flat colour, where nine letters
+     inside an ellipse close up into a smudge; a silhouette survives. -->
+<path fill-rule="evenodd" clip-rule="evenodd" fill="white"
+      d="M8 4H24V25L22 28L20 25L18 28L16 25L14 28L12 25L10 28L8 25V4Z
+         M11 9H21V11H11V9Z
+         M11 13.5H21V15.5H11V13.5Z
+         M11 18H17V20H11V18Z"/>
+</svg>

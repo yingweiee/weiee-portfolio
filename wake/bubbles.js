@@ -86,7 +86,7 @@
   // companies use themselves, not the slugs the files are keyed on.
   // In the order the site lists them, so the two cannot drift apart.
   const NAMES = ["Voiceflow", "Reducto", "Colosseum", "David AI",
-                 "Orchestra Bio"];
+                 "Orchestra Bio", "Receiptor"];
   // What each piece of work actually was, in the same order. Shown after
   // the name in the lighter of the label's two inks, so the pair reads as
   // one line with a subject and a qualifier rather than as two facts of
@@ -98,7 +98,8 @@
                 "Brand, Website",   // Reducto
                 "Brand, Website",   // Colosseum
                 "Website",          // David AI
-                "Website"];         // Orchestra Bio
+                "Website",          // Orchestra Bio
+                "Own work, 2026"];  // Receiptor
 
   // Where each one goes, in the same order again. The work is the
   // client's, so the destination is the client's own site rather than a
@@ -111,7 +112,8 @@
                  "https://www.reducto.ai",      // Reducto
                  "https://www.colosseum.com",   // Colosseum
                  "https://www.withdavid.ai",    // David AI
-                 "https://www.orchestra.bio"];  // Orchestra Bio
+                 "https://www.orchestra.bio",   // Orchestra Bio
+                 "https://receiptor-app.vercel.app"];  // Receiptor
 
   const IMG_SETS = [
     ["/wake/assets/work-voiceflow.webp",
@@ -146,7 +148,19 @@
      "/assets/works/orchestra/orchestra-asset-01.webp",
      "/assets/works/orchestra/orchestra-asset-02.webp",
      "/assets/works/orchestra/orchestra-asset-04.webp",
-     "/assets/works/orchestra/orchestra-asset-05.webp"]
+     "/assets/works/orchestra/orchestra-asset-05.webp"],
+    // Receiptor. Not a client: a thing of our own, so the link goes to the
+    // app itself rather than to somebody's site, and the WORK line says so
+    // instead of naming a service.
+    //
+    // Three states of the same receipt -- the list, the doodle, the halftone
+    // photograph -- because the receipt IS the product and what changes
+    // between them is what you can put on one. All three are near-white
+    // paper: 0.932, 0.924 and 0.828 against the 0.15 the teaser asks, the
+    // brightest covers in the set by a distance.
+    ["/wake/assets/work-receiptor.webp",
+     "/assets/works/receiptor/receiptor-asset-02.webp",
+     "/assets/works/receiptor/receiptor-asset-03.webp"]
   ];
   // ---- how the ring answers a bubble, the way Dock does --------------------
   // Two things at once, which is what made Dock read in the original: the
@@ -1876,7 +1890,24 @@
     // Nearly solid where the picture is brightest and nothing where it is
     // darkest, because at 21px there is no room for a half-tone to read:
     // what carries the shape is which strokes are there at all.
-    const wMax = Math.min(P * 0.96, P * 0.92 *
+    // The theme's ink multiplier rides on the width CEILING, not on the
+    // width itself. Multiplying w clips: everything over wMax flattens to a
+    // single width and the highlights lose their shape, which on a picture
+    // made of nothing but width is the picture going. Lifting the ceiling
+    // rescales the whole range instead, so darks and lights grow together
+    // and the ordering between them survives.
+    //
+    // A second control rather than a bigger gamma, because gamma cannot do
+    // this. Measured on the field: against the 1.55 baseline, pushing gamma
+    // to 2.5 / 4 / 6 / 9 / 14 buys 1.11 / 1.19 / 1.25 / 1.31 / 1.37 times
+    // the ink and is still crawling towards an asymptote short of 1.5.
+    // Gamma redistributes tone within a fixed range; only the ceiling makes
+    // the range itself larger.
+    //
+    // Off for the small avatar orb on the same gamOff flag as the gamma, and
+    // for the same reason: at 22px the extra weight closes the gaps to mud.
+    const inkX = gamOff ? 1 : themeSkin().dotInk;
+    const wMax = Math.min(P * 0.96, P * 0.92 * inkX *
       (C && C.lineWidth ? C.lineWidth() : LINE_W));
     const hw = wMax / 2;
     const usable = r - hw;
@@ -2212,7 +2243,8 @@
     "/assets/marks/reducto.svg",
     "/assets/marks/colosseum.svg",
     "/assets/marks/david-ai.svg",
-    "/assets/marks/orchestra.svg"
+    "/assets/marks/orchestra.svg",
+    "/assets/marks/receiptor.svg"
   ];
   const LOGO_HUE    = 265;    // where the set starts on the wheel
   const LOGO_SIZE   = 0.4;    // the mark's long side, as a share of the disc
@@ -3246,6 +3278,7 @@
       fg2:    get('--tip-fg2',    TIP_FALL.fg2),
       shadow: get('--tip-shadow', TIP_FALL.shadow),
       dotGamma: parseFloat(get('--dot-gamma', '1')) || 1,
+      dotInk:   parseFloat(get('--dot-ink',   '1')) || 1,
       ground: get('--ground', '#141515')
     };
     tipSkinKey = key;

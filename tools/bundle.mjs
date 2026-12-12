@@ -107,6 +107,17 @@ for (const [, src] of [...live.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)])
   inlined.img++;
 }
 
+// The favicon is a <link>, not an <img>, so the loop above walks past it and
+// the one file goes out still asking the disk root for /favicon.svg -- a
+// request that in an artifact or a file:// page cannot be answered. Same
+// treatment, different attribute.
+for (const [, href] of [...live.matchAll(
+       /<link\b[^>]*\brel=["'][^"']*\bicon\b[^"']*["'][^>]*\bhref=["']([^"']+)["']/gi)]) {
+  if (/^(?:data:|https?:|\/\/)/i.test(href)) continue;
+  html = put(html, `href="${href}"`, `href="${await dataURI(href.replace(/^\//, ''))}"`);
+  inlined.img++;
+}
+
 // ---- scripts -------------------------------------------------------------
 // ---- the panel, when it is wanted ----------------------------------------
 // It goes in ahead of the first script, so DialKit is defined by the time

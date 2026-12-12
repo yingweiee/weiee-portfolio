@@ -3,7 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ASCII wake</title>
+    <title>wei-ee ying</title>
+    <!-- One SVG for both themes. The media query lives INSIDE the file and
+         drives currentColor, which is the only way the two modes stay one
+         request: media= on the link element is honoured unevenly, and two
+         files means a browser that ignores it picks the wrong one. -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="wake/style.css" />
     <!-- Before anything paints. A stored choice applied after first paint
          is a flash of the other theme, which on a piece that fades in from
