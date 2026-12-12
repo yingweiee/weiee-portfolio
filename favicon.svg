@@ -1,11 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-<!-- One of the nineteen, screened the way the field screens them: columns
-     on a fixed pitch, each one as wide as the tone underneath it. The
-     picture is wake/assets/dots/dot-05.webp, chosen for having the most
-     column-to-column variation of the twelve (0.216 against a 0.04-0.16
-     spread), which is the only thing that survives at 16px.
-     Eight columns, not the field's twenty-eight: at a favicon's size a
-     finer lattice greys out into a smudge. Same rule, coarser grid. -->
+<!-- The avatar, screened the way the field screens everything: columns on a
+     fixed pitch, each as wide as the tone beneath it. This is the same
+     portrait the orb in the corner is made from (wake/assets/avatar.jpg),
+     so the tab and the page now carry one mark instead of two.
+
+     Eight columns, not the field's twenty-eight and not the orb's fifteen.
+     At a favicon's size a finer lattice greys out into a smudge; the
+     ten- and twelve-column versions were made and compared at 16, 24 and
+     32px on both grounds, and both lost the shape. Same rule, coarser grid.
+
+     The light/dark switch lives INSIDE the file and drives currentColor,
+     which is the only way the two modes stay one request: media= on the
+     <link> element is honoured unevenly, and two files means a browser
+     that ignores it picks the wrong one. -->
 <style>:root{color:#16181a}@media (prefers-color-scheme:dark){:root{color:#f4f2ee}}</style>
 <defs><clipPath id="c"><circle cx="16" cy="16" r="15.5"/></clipPath></defs>
-<g clip-path="url(#c)" fill="currentColor"><rect x="3.38" y="6.19" width="1.25" height="5.85"/><rect x="3.50" y="12.00" width="1.00" height="4.04"/><rect x="3.12" y="16.00" width="1.75" height="4.04"/><rect x="3.25" y="20.00" width="1.50" height="5.81"/><rect x="6.50" y="2.72" width="3.00" height="5.32"/><rect x="6.38" y="8.00" width="3.25" height="8.04"/><rect x="6.25" y="16.00" width="3.50" height="4.04"/><rect x="6.62" y="20.00" width="2.75" height="4.04"/><rect x="6.88" y="24.00" width="2.25" height="4.04"/><rect x="7.12" y="28.00" width="1.75" height="1.28"/><rect x="10.50" y="1.03" width="3.00" height="7.01"/><rect x="10.62" y="8.00" width="2.75" height="8.04"/><rect x="10.38" y="16.00" width="3.25" height="4.04"/><rect x="10.50" y="20.00" width="3.00" height="4.04"/><rect x="11.00" y="24.00" width="2.00" height="4.04"/><rect x="11.12" y="28.00" width="1.75" height="2.97"/><rect x="14.50" y="0.50" width="3.00" height="7.54"/><rect x="14.38" y="8.00" width="3.25" height="4.04"/><rect x="14.25" y="12.00" width="3.50" height="4.04"/><rect x="14.38" y="16.00" width="3.25" height="4.04"/><rect x="14.50" y="20.00" width="3.00" height="4.04"/><rect x="15.12" y="24.00" width="1.75" height="7.50"/><rect x="18.50" y="1.03" width="3.00" height="7.01"/><rect x="18.38" y="8.00" width="3.25" height="8.04"/><rect x="18.25" y="16.00" width="3.50" height="12.04"/><rect x="18.88" y="28.00" width="2.25" height="2.97"/><rect x="22.88" y="2.72" width="2.25" height="9.32"/><rect x="22.38" y="12.00" width="3.25" height="4.04"/><rect x="22.75" y="16.00" width="2.50" height="4.04"/><rect x="22.50" y="20.00" width="3.00" height="4.04"/><rect x="22.62" y="24.00" width="2.75" height="4.04"/><rect x="22.50" y="28.00" width="3.00" height="1.28"/><rect x="27.50" y="6.19" width="1.00" height="5.85"/><rect x="27.38" y="12.00" width="1.25" height="4.04"/><rect x="27.00" y="16.00" width="2.00" height="4.04"/><rect x="27.25" y="20.00" width="1.50" height="4.04"/><rect x="27.12" y="24.00" width="1.75" height="1.81"/></g></svg>
+<g clip-path="url(#c)" fill="currentColor"><rect x="2.50" y="6.19" width="3.00" height="19.62"/><rect x="6.38" y="2.72" width="3.25" height="5.32"/><rect x="6.62" y="8.00" width="2.75" height="4.04"/><rect x="6.38" y="12.00" width="3.25" height="16.04"/><rect x="7.38" y="28.00" width="1.25" height="1.28"/><rect x="11.25" y="1.03" width="1.50" height="7.01"/><rect x="11.62" y="8.00" width="0.75" height="4.04"/><rect x="11.38" y="12.00" width="1.25" height="4.04"/><rect x="10.75" y="16.00" width="2.50" height="4.04"/><rect x="10.25" y="20.00" width="3.50" height="4.04"/><rect x="10.62" y="24.00" width="2.75" height="4.04"/><rect x="11.62" y="28.00" width="0.75" height="2.97"/><rect x="15.75" y="0.50" width="0.50" height="7.54"/><rect x="14.75" y="8.00" width="2.50" height="4.04"/><rect x="14.88" y="12.00" width="2.25" height="8.04"/><rect x="15.25" y="20.00" width="1.50" height="4.04"/><rect x="15.00" y="24.00" width="2.00" height="4.04"/><rect x="15.75" y="28.00" width="0.50" height="3.50"/><rect x="19.50" y="1.03" width="1.00" height="7.01"/><rect x="18.75" y="8.00" width="2.50" height="4.04"/><rect x="18.88" y="12.00" width="2.25" height="12.04"/><rect x="18.75" y="24.00" width="2.50" height="4.04"/><rect x="19.62" y="28.00" width="0.75" height="2.97"/><rect x="22.75" y="2.72" width="2.50" height="5.32"/><rect x="22.88" y="8.00" width="2.25" height="4.04"/><rect x="22.25" y="12.00" width="3.50" height="12.04"/><rect x="22.62" y="24.00" width="2.75" height="4.04"/><rect x="23.50" y="28.00" width="1.00" height="1.28"/><rect x="26.25" y="6.19" width="3.50" height="5.85"/><rect x="26.38" y="12.00" width="3.25" height="12.04"/><rect x="26.25" y="24.00" width="3.50" height="1.81"/></g></svg>

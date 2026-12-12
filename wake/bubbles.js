@@ -100,7 +100,7 @@
                 "Website",          // David AI
                 "Website",          // Orchestra Bio
                 "Tool",             // Receiptor
-                "Motion study"];    // Compositions
+                "Motion"];          // Compositions
 
   // Where each one goes, in the same order again. The work is the
   // client's, so the destination is the client's own site rather than a
@@ -155,31 +155,19 @@
     // app itself rather than to somebody's site, and the WORK line says so
     // instead of naming a service.
     //
-    // Eight, and the only set here that shows the TOOL and not just its
-    // output. Receiptor is the one project a visitor can go and use, so the
-    // glimpses carry the panel as well as the paper: the list controls and
-    // their amount/checkbox/none switch, the photo panel with grain and
-    // hatch pitch, the save row. Between them the receipts show what those
-    // settings do -- a numbered list against a checkbox one, a portrait at
-    // 6 dots of hatch against the same at 9.
+    // ONE picture, and that is the whole set. It had nine -- the panel, the
+    // settings, the paper slips -- and the run through them was the problem:
+    // every other bubble here shows a client's work, where a cycle reads as
+    // a portfolio. On the one thing you can actually go and use, the cycle
+    // read as a demo reel playing at you. A single still of the finished
+    // receipt says what it is and lets the link do the rest.
     //
-    // Every one is near-white paper, 0.81 to 0.93 against the 0.15 the
-    // teaser asks: the brightest set on the ring by a distance, and the
-    // exact opposite of Compositions below.
-    ["/wake/assets/work-receiptor.webp",              // list receipt
-     "/assets/works/receiptor/receiptor-asset-02.webp",   // doodle
-     "/assets/works/receiptor/receiptor-asset-03.webp",   // photo, 6 dot
-     "/assets/works/receiptor/receiptor-asset-04.webp",   // list panel
-     "/assets/works/receiptor/receiptor-asset-05.webp",   // checkbox receipt
-     "/assets/works/receiptor/receiptor-asset-06.webp",   // photo, 9 dot
-     "/assets/works/receiptor/receiptor-asset-07.webp",   // photo panel
-     "/assets/works/receiptor/receiptor-asset-08.webp",   // save row
-     // The paper slips. Not an export animation and not a click: press and
-     // HOLD anywhere on the stage that is not the receipt or a control, and
-     // smiley slips spray from the pointer and follow it, thickening the
-     // longer you hold. The handler bails on .receipt, which is why pressing
-     // the receipt itself does nothing.
-     "/assets/works/receiptor/receiptor-asset-09.webp"],  // the slips
+    // coverFor indexes IMG_SETS[pic] by the flash clock, so a set of one
+    // needs no flag to stop it: there is nowhere for the index to go.
+    //
+    // Near-white paper at 0.93 against the 0.15 the teaser asks, so it
+    // remains among the likeliest to be picked for the opening run.
+    ["/assets/works/receiptor/receiptor-cover.webp"],
     // Compositions, the motion studies, back from the earlier site. Its
     // assets there were four clips and nothing still, so these three are
     // frames pulled out of them to sit beside the cover that already
@@ -2468,6 +2456,90 @@
   }
 
 
+  // ---- the beam -------------------------------------------------------------
+  // A band of light that travels around the rim of whichever bubble is open,
+  // borrowed from the border-beam idea and rebuilt for this canvas rather
+  // than installed: that library wraps a DOM element in an animated CSS
+  // border, and there is no DOM element here to wrap. A bubble is an arc on
+  // a canvas, so the beam is an arc too.
+  //
+  // Drawn as a conic gradient rather than as a run of short segments. The
+  // band has to fade off at both ends or it reads as a ticking hand rather
+  // than as light, and a falloff built from segments is a dozen strokes a
+  // frame per bubble with a visible seam at every joint. One gradient gives
+  // a continuous ramp and one stroke draws it.
+  //
+  // In the page's own ink, not a colour. Everything else in this field is
+  // one value on one ground, and a rainbow on the rim would be the only hue
+  // on the page -- it would read as a widget sitting on the piece. In the
+  // dark theme the ink is near-white and the band is a true glow; in the
+  // light theme it is near-black and reads as a dark sweep around the edge,
+  // which is the honest version of the same gesture on a pale ground.
+  const BEAM_MIN  = 0.35;   // openness below which there is no beam at all
+  const BEAM_SECS = 2.8;    // seconds for one lap of the rim
+  const BEAM_ARC  = 0.30;   // share of the circumference the band covers
+  const BEAM_W    = 0.055;  // band thickness, as a share of the radius
+  const BEAM_GLOW = 0.26;   // blur radius, as a share of the radius
+  const BEAM_A    = 0.9;    // alpha at the band's brightest point
+
+  // #rrggbb (or #rgb) to "r,g,b", so alpha can be varied per stop without
+  // rebuilding a colour the theme already handed us as a hex. Cached on the
+  // hex itself, since this runs for every frame a bubble is open.
+  let beamSrc = '', beamRGB = '244,242,238';
+  function inkRGB() {
+    const hex = themeSkin().ink;
+    if (hex === beamSrc) return beamRGB;
+    beamSrc = hex;
+    let h = (hex || '').trim().replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    const n = parseInt(h, 16);
+    beamRGB = (h.length === 6 && !isNaN(n))
+      ? ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255)
+      : '244,242,238';
+    return beamRGB;
+  }
+
+  function beamRing(ctx, x, y, R, open, t, a) {
+    if (!(open > BEAM_MIN) || a <= 0.01 || R < 6) return;
+    if (!ctx.createConicGradient) return;   // older engine: simply no beam
+    // Eased in over the top of the opening rather than switched on, so the
+    // beam arrives with the picture instead of snapping on behind it.
+    const amt = (open - BEAM_MIN) / (1 - BEAM_MIN);
+    const str = amt * amt * (3 - 2 * amt) * a;
+    if (str <= 0.01) return;
+    const rgb = inkRGB();
+    const w   = Math.max(0.75, R * BEAM_W);
+    const rad = R + w * 0.5;               // outside the trim, around the ball
+    const ang = (t / BEAM_SECS) * Math.PI * 2;
+    let gr;
+    try { gr = ctx.createConicGradient(ang, x, y); } catch (e) { return; }
+    const h = BEAM_ARC / 2;
+    const stop = (o, v) => gr.addColorStop(
+      Math.min(1, Math.max(0, o)),
+      'rgba(' + rgb + ',' + (v * BEAM_A * str).toFixed(3) + ')');
+    // Centred on the start angle and wrapping, so the band stays continuous
+    // across the seam at 0 instead of being cut in half by it.
+    stop(0, 1);
+    stop(h * 0.35, 0.55);
+    stop(h * 0.70, 0.16);
+    stop(h, 0);
+    stop(1 - h, 0);
+    stop(1 - h * 0.70, 0.16);
+    stop(1 - h * 0.35, 0.55);
+    stop(1, 1);
+    ctx.save();
+    ctx.strokeStyle = gr;
+    ctx.lineWidth = w;
+    // The glow is the band's own shadow, so it follows the same ramp and
+    // cannot drift out of step with it.
+    ctx.shadowColor = 'rgba(' + rgb + ',' + (0.5 * str).toFixed(3) + ')';
+    ctx.shadowBlur = R * BEAM_GLOW;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   let dx = new Float32Array(0), dy = dx, vx = dx, vy = dx;
   let count = 0, lastCols = 0, lastRows = 0;
   let moving = false;
@@ -2647,8 +2719,33 @@
 
     const W = ctx.canvas.clientWidth || ctx.canvas.width;
     const H = ctx.canvas.clientHeight || ctx.canvas.height;
-    const Rs = Math.min(W, H) * gv('globeSize', GLOBE_R)
-             * Math.min(1, Math.sqrt(n / GLOBE_N0));
+    // The globe takes the phone boost too, and for the same reason the
+    // hexagon does: both are drawn against the stage, the stage scales with
+    // the viewport, and on a phone that left the sphere at about a third of
+    // the size of the hexagon it rises out of. The two are one field in two
+    // arrangements and they should agree about how big a dot is.
+    //
+    // Clamped, because the boost is a wish and the screen is not. An orb at
+    // the near pole is drawn orbShare * (1 + DEPTH) of Rs beyond the centre,
+    // which at the tuned 0.2 and 0.8 is 0.36 of Rs: at GLOBE_MAX 0.36 the
+    // sphere would reach 160 of the 163 it has on a 375px phone, and an orb
+    // that OPENS at the rim grows again on top of that -- its open radius
+    // comes off the dot, not off Rs, so the extent sum does not see it.
+    // 0.33 keeps a dozen pixels in hand for that and still lands the orbs
+    // within a pixel or two of the hexagon's dots, which is the whole point
+    // of the boost. The hexagon's own room clamp in shape.js does the same
+    // job the same way.
+    const GLOBE_MAX = 0.33;   // of the short side, orbs and depth included
+    const gBoost = (function () {
+      try {
+        const S = window.ASCIIShape;
+        return S && S.phoneBoost ? S.phoneBoost() : 1;
+      } catch (e) { return 1; }
+    })();
+    const Rs = Math.min(
+      Math.min(W, H) * GLOBE_MAX,
+      Math.min(W, H) * gv('globeSize', GLOBE_R) * gBoost
+        * Math.min(1, Math.sqrt(n / GLOBE_N0)));
     // Only ever a hold on the globe: in the hexagon there is no turn to
     // take, and leaving it held there would freeze the sphere's first
     // moment the next time one is asked for.
@@ -3236,6 +3333,9 @@
     // a ball, so it arrives exactly as fast as there is a solid disc for
     // it to sit on.
     glassOver(ctx, d.x, d.y, R, fill * A);
+    // The beam is not called here. It is built and kept below, but the
+    // live site runs without it while its look is still being settled.
+    // if (BEAM_ON) beamRing(ctx, d.x, d.y, R, open, t, A);
     // Last, so it sits over the glass as well as the picture: the screen
     // is the page's own surface, and the glass is a thing on the page.
     fieldOver(ctx, d.x, d.y, R, d.pic, d.slot, t, tint * A);
@@ -3323,7 +3423,8 @@
       shadow: get('--tip-shadow', TIP_FALL.shadow),
       dotGamma: parseFloat(get('--dot-gamma', '1')) || 1,
       dotInk:   parseFloat(get('--dot-ink',   '1')) || 1,
-      ground: get('--ground', '#141515')
+      ground: get('--ground', '#141515'),
+      ink:    get('--ink',    '#f4f2ee')
     };
     tipSkinKey = key;
     return tipSkin;
@@ -3687,19 +3788,37 @@
   // New tab. This field takes a second to settle and the dots carry state
   // a reload would throw away, so leaving the page is not a small thing to
   // do to someone who only wanted to look at the client's site.
-  const LINK_SLOP = 6;      // px of travel still read as a click, not a drag
+  // Two slops, because a mouse and a finger are not the same instrument. A
+  // mouse sits where it is put and 6px of travel really is a drag. A finger
+  // is 9mm of soft tissue: it lands, flattens, and the reported point walks
+  // ten or fifteen pixels before it lifts, on a tap the person would swear
+  // held perfectly still. At 6px nearly every real tap was read as a drag
+  // and the phone had no way to open a project at all -- the bubble would
+  // swell under the thumb, name the work, and do nothing when let go.
+  //
+  // Being generous here costs little, because the drag this guard exists
+  // for cannot open anything anyway: throwing the field is a globe gesture,
+  // and on the globe tipWi is held at -1 deliberately (nineteen bubbles are
+  // up at once, so there is no one project under the pointer). What is left
+  // to protect against is a deliberate swipe across the hexagon, and 24px
+  // still tells that apart from a tap.
+  const LINK_SLOP = 6;        // mouse: px of travel still read as a click
+  const LINK_SLOP_TOUCH = 24; // finger: the same, allowing for the roll
   function bindLinks() {
     const el = ascEl();
     if (!el) return false;
-    let px = 0, py = 0, down = false;
+    let px = 0, py = 0, down = false, slop = LINK_SLOP;
     el.addEventListener('pointerdown', function (e) {
       down = true; px = e.clientX; py = e.clientY;
+      slop = e.pointerType === 'mouse' ? LINK_SLOP : LINK_SLOP_TOUCH;
     });
     el.addEventListener('pointercancel', function () { down = false; });
     el.addEventListener('pointerup', function (e) {
       const was = down; down = false;
       if (!was) return;
-      if (Math.hypot(e.clientX - px, e.clientY - py) > LINK_SLOP) return;
+      if (Math.hypot(e.clientX - px, e.clientY - py) > slop) return;
+      // Read at the moment of release, so what opens is whichever bubble
+      // was actually open under the finger when it lifted.
       const href = tipWi >= 0 ? LINKS[tipWi] : '';
       if (href) window.open(href, '_blank', 'noopener');
     });
@@ -3778,6 +3897,40 @@
   window.addEventListener('touchend', function () { touchY = null; },
                           { passive: true });
 
+  // ---- coming back ----------------------------------------------------------
+  // Leave the tab and return, and the field arrives again: the dolly from
+  // the back, the waking from the middle out, then the glimpse run. The
+  // page's opening is the piece, not a loading screen to be got past, and
+  // a visitor who comes back to the tab gets to see it rather than finding
+  // the thing already settled and still.
+  //
+  // Both clocks are simply wound back. They are the same two the arrival
+  // and the teaser already run on, and both carry a stall guard that keeps
+  // them from spending a whole background backlog in one frame, so nothing
+  // here has to care how long the tab was away.
+  //
+  // AWAY_MIN, because a visibilitychange pair is not always a visit
+  // elsewhere. Switching tabs in this very browser fires hidden and
+  // visible 27ms apart, and a window that briefly loses focus can do the
+  // same; replaying a 0.45s arrival on a 27ms blink is a stutter, not an
+  // entrance. Under a second away, nothing happens.
+  //
+  // Not while the piece is being USED. Mid-gesture the arrival is an
+  // interruption rather than a welcome: the globe is a thing a visitor is
+  // holding, and a bubble open under the pointer is a project being read.
+  const AWAY_MIN = 1000;    // ms hidden before a return counts as a return
+  let awayAt = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { awayAt = Date.now(); return; }
+    if (!awayAt || Date.now() - awayAt < AWAY_MIN) return;
+    awayAt = 0;
+    if (seeAll || globeT > 0.002) return;     // on the sphere, or on the way
+    if (tipWi >= 0) return;                   // a bubble is open and being read
+    entT = 0; entSaid = false;
+    teaseT = 0; teaseGo = true;
+    moving = true;
+  });
+
   // ---- the avatar ---------------------------------------------------------
   // A twentieth dot, off in the corner beside the name.
   //
@@ -3797,12 +3950,20 @@
                             //   of its slack is in the layout.
   const AV_DOT   = 11;      // the drawn radius: the 22px orb, and that is
                             //   the only size it is ever drawn at
-  const AV_HOLD  = 0.25;    // seconds a glimpse is up -- quick, so the run
+  const AV_HOLD  = 0.11;    // seconds a glimpse is up -- quick, so the run
                             //   reads as flashes rather than a slideshow
-  const AV_FADE  = 0.136;    // and how long one takes to replace the last
-  // Eight of the nineteen, spread across the set rather than taken off
-  // the front, so consecutive flashes are not neighbours that look alike.
-  const AV_ENV   = [0, 3, 5, 8, 10, 13, 15, 18];
+  const AV_FADE  = 0.06;    // and how long one takes to replace the last
+  // Eight of the TWELVE dot textures, spread across the set rather than
+  // taken off the front, so consecutive flashes are not neighbours that
+  // look alike.
+  //
+  // These used to be eight of Fleet's nineteen environment maps, and when
+  // those left the repo the run went quiet: lit() asks whether ENV_URIS
+  // exists, it does not, and the avatar has been showing the face alone
+  // ever since. The dot textures are the right source anyway -- they are
+  // what the nineteen are screened from, so the orb in the corner now
+  // flashes the same pictures the field is made of.
+  const AV_ENV   = [0, 2, 3, 5, 6, 8, 9, 11];
 
   // One grid per picture, for good. gridFrom draws it into a 256px canvas
   // and reduces that to 64x64 -- affordable once each and out of the
@@ -3843,18 +4004,20 @@
       catch (e) { return '#888'; }
     };
 
-    // Whichever of the eight have arrived, as grids. envCover starts the
+    // Whichever of the eight have arrived, as grids. photoCover starts the
     // load on its first call and answers null until an image is ready, so
-    // the run simply grows as they decode; where the pictures are not in
-    // the file at all it stays empty and the face is all there is.
-    const envHere = () => {
-      try { return typeof ENV_URIS !== 'undefined'; } catch (e) { return false; }
-    };
+    // the run simply grows as they decode, and on the first hover of a
+    // cold page it may be the face alone for a moment.
+    //
+    // No existence gate any more. The old one asked whether ENV_URIS was
+    // defined, which was a fair question of files that might not be in
+    // the build; these twelve are inlined by the bundler and served by
+    // the site, so the only reason one is missing is that it has not
+    // decoded yet, and that answers itself a frame later.
     const lit = () => {
-      if (!envHere()) return [];
       const out = [];
       for (let i = 0; i < AV_ENV.length; i++) {
-        const im = envCover(AV_ENV[i]);
+        const im = photoCover(AV_ENV[i] % PHOTO_N);
         const gr = im && envGrid(im);
         if (gr) out.push(gr);
       }

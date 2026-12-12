@@ -151,7 +151,11 @@
   // viewport too small to hold doubled dots the cluster grows as far as it
   // fits and stops, exactly as it does when the dial is turned past the edge.
   const RING_PHONE   = 640;   // css px of viewport; the breakpoint style.css uses
-  const RING_PHONE_X = 2;
+  // 1.7, down from the 2 this started at. Doubled, the nineteen filled the
+  // phone edge to edge and the hexagon stopped reading as an object sitting
+  // in a field -- it read as a wall. 15% off gives the cluster air again
+  // without going back to the half-size dots that prompted the boost.
+  const RING_PHONE_X = 1.7;
   function ringBoost() {
     const vw = window.innerWidth || (RING_PHONE + 1);
     return vw <= RING_PHONE ? RING_PHONE_X : 1;
@@ -503,6 +507,11 @@
 
   window.ASCIIShape = {
     sample,
+    // The phone boost, so the globe can be sized against the same number
+    // the hexagon is. Two views of one field that disagree about how big a
+    // phone's dots should be is how the globe ended up a third the size of
+    // the hexagon it morphs out of.
+    phoneBoost: ringBoost,
     place,
     covers,
     tick,
