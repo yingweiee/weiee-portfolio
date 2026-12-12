@@ -921,6 +921,59 @@
     if (!cold) teaseKs = out;
     return out;
   }
+  // ---- the opening run ------------------------------------------------------
+  // What the field does on its own before anybody touches it. It used to
+  // flick through the project covers: bubbles opening and closing in turn,
+  // five of them, a portfolio playing itself. Now it puts dots OUT instead --
+  // a scatter of them drops to nothing and comes back, somewhere else each
+  // beat, so the field reads as alive without showing anybody's work before
+  // they have asked to see it. The covers are still there; they are now
+  // something you find rather than something that is played at you.
+  //
+  // Nothing is faded, because nothing here can be. Every dot in the field is
+  // one mark in a single path under a single fill, so there is no per-dot
+  // alpha to turn down -- the same constraint the globe's limb fade and the
+  // arrival's waking both run into. A dot at zero opacity is a dot that is
+  // not in the path, and on the way there its strokes thin and its radius
+  // shrinks, which is what the rest of this file already means by fading.
+  //
+  // The scatter is a hash of the dot and the beat rather than a stored list.
+  // It wants to be the same every frame within a beat and different on the
+  // next one, which is what a hash gives for free; picking into an array
+  // would be the same answer plus an allocation on every beat.
+  const DROP_SHARE = 0.4;    // share of the field out at any one beat
+  const DROP_RISE  = 0.055;  // seconds to go out
+  const DROP_FALL  = 0.1;    // and rather slower to come back, so the field
+                             //   reads as settling rather than blinking
+  let   drop     = null;     // per-dot level, 1 is gone
+  let   dropSlot = -1;
+
+  function dropPicked(i, slot) {
+    let h = (i * 374761393 + slot * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296 < DROP_SHARE;
+  }
+
+  function dropStep(n, dt) {
+    const on = teasing();
+    if (!on && !drop) return;
+    if (!drop || drop.length !== n) { drop = new Float32Array(n); dropSlot = -1; }
+    const slot = on ? Math.floor((teaseT - TEASE_WAIT) / TEASE_HOLD) : -1;
+    if (slot !== dropSlot) dropSlot = slot;
+    let live = false;
+    for (let i = 0; i < n; i++) {
+      const want = on && dropPicked(i, dropSlot);
+      drop[i] += want ? dt / DROP_RISE : -dt / DROP_FALL;
+      if (drop[i] > 1) drop[i] = 1;
+      if (drop[i] < 0) drop[i] = 0;
+      if (drop[i] > 0) live = true;
+    }
+    if (live) moving = true;
+    else if (!on) drop = null;   // nothing out and nothing running: stop paying
+  }
+
+  const dropAt = (i) => (drop && i >= 0 && i < drop.length) ? drop[i] : 0;
+
   const TEASE_END = () => TEASE_WAIT + TEASE_RUN * TEASE_HOLD;
   function teasing() {
     if (!TEASE_ON || !teaseGo || entP() < 1) return false;
@@ -2100,6 +2153,13 @@
   // What is left of the stack is a dial each, so it can still be taken
   // apart a layer at a time, the way guseul's own panel does it.
   // The fallback is only for a page that loads bubbles.js without controls.js.
+  // Off in the source, and therefore off on the live site. The artifact
+  // and workshop builds flip this one word after bundling, which is the
+  // whole mechanism: one constant rather than a commented-out call, so every
+  // build comes from the same file and committing cannot ship the beam to
+  // weieeying.com by accident. The dial panel, where there is one, overrides
+  // it -- see beamGo.
+  const BEAM_ON = false;
   const GLASS_OFF = { shade: 0.2, chromatic: 0.01, outerStroke: 1,
                       covers: 'work', dots: 'picture', wave: 0.66,
                       bubbleSize: 3, waveSpeed: 1.25, waveScale: 0.4 };
@@ -2115,6 +2175,15 @@
     ? window.ASCIIControls.orb() : null;
   const gv = (k, dflt) => {
     const o = gb();
+    const v = o ? o[k] : undefined;
+    return v === undefined ? dflt : v;
+  };
+
+  // The beam's numbers, the same arrangement again.
+  const bm = () => (window.ASCIIControls && window.ASCIIControls.beam)
+    ? window.ASCIIControls.beam() : null;
+  const bv = (k, dflt) => {
+    const o = bm();
     const v = o ? o[k] : undefined;
     return v === undefined ? dflt : v;
   };
@@ -2457,87 +2526,250 @@
 
 
   // ---- the beam -------------------------------------------------------------
-  // A band of light that travels around the rim of whichever bubble is open,
-  // borrowed from the border-beam idea and rebuilt for this canvas rather
-  // than installed: that library wraps a DOM element in an animated CSS
-  // border, and there is no DOM element here to wrap. A bubble is an arc on
-  // a canvas, so the beam is an arc too.
+  // The border-beam effect, rebuilt for a circle on a canvas. Not the package:
+  // that one is CSS on a DOM element -- two pseudo-elements, a conic gradient
+  // in a mask, a stack of radial gradients -- and there is no DOM element here
+  // to put it on. A bubble is an arc painted on one shared canvas, so this is
+  // the same construction done with the same pieces, in the one medium this
+  // field has.
   //
-  // Drawn as a conic gradient rather than as a run of short segments. The
-  // band has to fade off at both ends or it reads as a ticking hand rather
-  // than as light, and a falloff built from segments is a dozen strokes a
-  // frame per bubble with a visible seam at every joint. One gradient gives
-  // a continuous ramp and one stroke draws it.
+  // The construction was read off the library's own stylesheet rather than
+  // guessed from a video, because guessing got the central fact backwards:
   //
-  // In the page's own ink, not a colour. Everything else in this field is
-  // one value on one ground, and a rainbow on the rim would be the only hue
-  // on the page -- it would read as a widget sitting on the piece. In the
-  // dark theme the ink is near-white and the band is a true glow; in the
-  // light theme it is near-black and reads as a dark sweep around the edge,
-  // which is the honest version of the same gesture on a pale ground.
-  const BEAM_MIN  = 0.35;   // openness below which there is no beam at all
-  const BEAM_SECS = 2.8;    // seconds for one lap of the rim
-  const BEAM_ARC  = 0.30;   // share of the circumference the band covers
-  const BEAM_W    = 0.055;  // band thickness, as a share of the radius
-  const BEAM_GLOW = 0.26;   // blur radius, as a share of the radius
-  const BEAM_A    = 0.9;    // alpha at the band's brightest point
+  //   The COLOURS DO NOT MOVE. They are a fixed set of radial gradients
+  //   pinned at stations around the edge -- green at the left, amber at the
+  //   top right, violet along the bottom -- and they never travel. What
+  //   travels is a white conic band, and that band is a MASK. The colours
+  //   appear where it passes and vanish behind it, so a station seems to
+  //   light up and die back while the hues stay where they are. A band that
+  //   carries its own colour around the rim paints every hue over every part
+  //   of the edge, and then the edge stops having places.
+  //
+  // Three layers, as in the original: the wash, the rim, and the rim again
+  // blurred, which is what makes it read as light rather than as a drawn
+  // line. Timings are the library's -- 1.96s a lap, and a 12s hue drift of
+  // plus and minus 30 degrees, so the colours are never quite the same twice.
+  //
+  // INSIDE the bubble, as the original is: its glow is clipped to the inside
+  // of its card, and this is clipped to the inside of the disc.
+  //
+  // It was thrown outward for a while, and that version is still here on the
+  // side dial. Outward is the easier picture to light -- the page around a
+  // bubble is empty the way the card is empty, so the glow has somewhere to
+  // land and nothing to argue with. Inward it has to share the disc with a
+  // photograph, which is what made the early attempts either invisible on a
+  // pale cover or a colour cast on a dark one. What makes inward work is not
+  // more ink but less spread: the light is held in a band near the rim
+  // rather than washed across the face, so it reads as an edge catching
+  // light instead of as a tint over somebody's work.
+  //
+  // Every number here is on a dial. The constants are the defaults and the
+  // reasoning for them; bv() reads the panel when there is one and falls
+  // back to the constant key by key, so a build with no panel runs on
+  // exactly these values.
+  const BEAM_MIN   = 0.5;  // openness below which there is no beam
+  const BEAM_SPIN  = 2;  // seconds for one lap of the sweep
+  const BEAM_HUE_T = 60;    // seconds for the hue to drift out and back
+  const BEAM_HUE_A = 0;    // degrees either way
+  const BEAM_SAT   = 1;   // the library's saturate()
+  // The library's brightness(1.3) is deliberately absent. There it sits on a
+  // layer already down at a quarter opacity; applied to the source colour it
+  // just drives the strong channel to 255 and the weak one to 0, and every
+  // station turns into a screaming primary.
+  const BEAM_INNER = 1.5;  // the wash
+  const BEAM_RIM   = 1.5;  // the hairline
+  const BEAM_BLOOM = 1.5;  // the hairline again, blurred
+  const BEAM_EDGE  = 0.25;  // the white lit edge under all of it
+  // Which side of the rim the light falls on, how far it reaches on that
+  // side, and how little of it crosses to the other. reach is measured on
+  // the lit side whichever side that is, so the two dials simply swap roles
+  // when side does -- one geometry, read from either end.
+  const BEAM_SIDE  = 'inside';
+  const BEAM_REACH = 0.2;  // extent on the lit side, share of R
+  const BEAM_BLEED = 0.03;  // and on the other side
+  const BEAM_BLUR  = 0.365;  // bloom blur, share of R
+  // Where a station sits. Just inside the rim, because a blob centred
+  // exactly on the edge loses half of itself to the clip before the band
+  // mask and the sweep have taken their cuts too, and three cuts in a row
+  // over the faintest part of a gradient is why the first attempts could be
+  // turned all the way up and still barely show.
+  const BEAM_SEAT  = 1.3;
+  // Blobs bigger than the perimeter arithmetic alone suggests. Scaled purely
+  // by perimeter the nine stations do not touch, and a rim with gaps in it is
+  // not a glow -- most of the edge has no colour to reveal when the sweep
+  // arrives. They want to overlap, the way the library's do.
+  const BEAM_BLOB  = 2;
+  const BEAM_PAD   = 3;     // slack in the buffer so a blur has room
 
-  // #rrggbb (or #rgb) to "r,g,b", so alpha can be varied per stop without
-  // rebuilding a colour the theme already handed us as a hex. Cached on the
-  // hex itself, since this runs for every frame a bubble is open.
-  let beamSrc = '', beamRGB = '244,242,238';
-  function inkRGB() {
-    const hex = themeSkin().ink;
-    if (hex === beamSrc) return beamRGB;
-    beamSrc = hex;
-    let h = (hex || '').trim().replace('#', '');
-    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-    const n = parseInt(h, 16);
-    beamRGB = (h.length === 6 && !isNaN(n))
-      ? ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255)
-      : '244,242,238';
-    return beamRGB;
+  // The stations. Angles are the library's percentage positions on the card
+  // box, converted to angles on a circle (0 = east, clockwise); the sizes are
+  // its pixel ellipses as a share of the radius, aspect kept.
+  //            angle    w     h     r    g    b
+  const BEAM_AT = [
+    [253.5,  0.47, 0.27, 255,  50, 100],   // rose
+    [235.4,  0.40, 0.23,  40, 140, 255],   // blue
+    [159.1,  0.27, 0.47,  50, 200,  80],   // green
+    [159.1,  0.13, 0.23,  30, 185, 170],   // teal, inside the green
+    [ 64.0,  1.20, 0.21, 100,  70, 255],   // violet, long
+    [ 84.3,  0.57, 0.17,  40, 140, 255],   // blue
+    [311.3,  0.49, 0.21, 255, 120,  40],   // orange
+    [335.4,  0.17, 0.28, 240,  50, 180],   // magenta
+    [335.4,  0.35, 0.32, 180,  40, 240]    // purple, over the magenta
+  ];
+
+  // The two sweeps, as [position around the circle, alpha], straight from the
+  // stylesheet: the narrow one is the beam, the wide one is the wash it drags.
+  const BEAM_NARROW = [[0,0],[0.54,0],[0.57,0.10],[0.60,0.30],[0.63,0.60],
+                       [0.66,0.75],[0.69,0.60],[0.72,0.30],[0.75,0.10],
+                       [0.78,0],[1,0]];
+  const BEAM_WIDE   = [[0,0],[0.30,0],[0.36,0.10],[0.44,0.35],[0.52,1],
+                       [0.80,1],[0.86,0.35],[0.92,0.10],[0.95,0],[1,0]];
+
+  let beamA = null, beamB = null;   // the blobs, and the masked copy
+
+  // Hue drift and saturation done to the numbers rather than with a filter,
+  // so it costs nothing and behaves the same everywhere.
+  function beamShift(r, g, b, deg, sat) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 510;
+    let h = 0, s = 0;
+    const c = mx - mn;
+    if (c) {
+      s = c / (255 - Math.abs(mx + mn - 255));
+      h = mx === r ? ((g - b) / c + 6) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4;
+      h *= 60;
+    }
+    h = (h + deg + 360) % 360;
+    s = Math.min(1, s * sat);
+    const C = (1 - Math.abs(2 * l - 1)) * s, X = C * (1 - Math.abs((h / 60) % 2 - 1)), m = l - C / 2;
+    const k = Math.floor(h / 60);
+    const rgb = k === 0 ? [C, X, 0] : k === 1 ? [X, C, 0] : k === 2 ? [0, C, X]
+              : k === 3 ? [0, X, C] : k === 4 ? [X, 0, C] : [C, 0, X];
+    return rgb.map(v => Math.max(0, Math.min(255, Math.round((v + m) * 255))));
+  }
+
+  function beamSweep(g2, stops) {
+    for (const [p, a] of stops) g2.addColorStop(p, 'rgba(255,255,255,' + a + ')');
+    return g2;
+  }
+
+  // Is the beam running at all? BEAM_ON is the hard gate and is false in the
+  // source, so the live site never has it. The panel, which only exists on a
+  // local build or with ?dials, overrides that -- otherwise there would be
+  // nothing to tune the dials against.
+  function beamGo() {
+    // ASCIIControls.beam() exists in every build, panel or no panel -- the
+    // object is declared when controls.js loads and the panel is a separate
+    // thing that may never mount. Asking it alone would hand the live site
+    // the dial's default of "on" and the gate would mean nothing. dials is
+    // only ever set inside start(), which runs only when the panel really
+    // mounts, so it is the honest test for "someone is tuning this".
+    const C = window.ASCIIControls;
+    if (C && C.dials && C.beam) return C.beam().run !== 'off';
+    return BEAM_ON;
   }
 
   function beamRing(ctx, x, y, R, open, t, a) {
-    if (!(open > BEAM_MIN) || a <= 0.01 || R < 6) return;
-    if (!ctx.createConicGradient) return;   // older engine: simply no beam
-    // Eased in over the top of the opening rather than switched on, so the
-    // beam arrives with the picture instead of snapping on behind it.
-    const amt = (open - BEAM_MIN) / (1 - BEAM_MIN);
-    const str = amt * amt * (3 - 2 * amt) * a;
+    const minOpen = bv('minOpen', BEAM_MIN);
+    if (!(open > minOpen) || a <= 0.01 || R < 10) return;
+    if (!ctx.createConicGradient) return;        // older engine: no beam
+    // Eased in over the top of the opening, so it arrives with the picture
+    // rather than snapping on behind it.
+    const amt = (open - minOpen) / (1 - minOpen || 1);
+    const str = amt * amt * (3 - 2 * amt) * a * bv('strength', 1);
     if (str <= 0.01) return;
-    const rgb = inkRGB();
-    const w   = Math.max(0.75, R * BEAM_W);
-    const rad = R + w * 0.5;               // outside the trim, around the ball
-    const ang = (t / BEAM_SECS) * Math.PI * 2;
-    let gr;
-    try { gr = ctx.createConicGradient(ang, x, y); } catch (e) { return; }
-    const h = BEAM_ARC / 2;
-    const stop = (o, v) => gr.addColorStop(
-      Math.min(1, Math.max(0, o)),
-      'rgba(' + rgb + ',' + (v * BEAM_A * str).toFixed(3) + ')');
-    // Centred on the start angle and wrapping, so the band stays continuous
-    // across the seam at 0 instead of being cut in half by it.
-    stop(0, 1);
-    stop(h * 0.35, 0.55);
-    stop(h * 0.70, 0.16);
-    stop(h, 0);
-    stop(1 - h, 0);
-    stop(1 - h * 0.70, 0.16);
-    stop(1 - h * 0.35, 0.55);
-    stop(1, 1);
-    ctx.save();
-    ctx.strokeStyle = gr;
-    ctx.lineWidth = w;
-    // The glow is the band's own shadow, so it follows the same ramp and
-    // cannot drift out of step with it.
-    ctx.shadowColor = 'rgba(' + rgb + ',' + (0.5 * str).toFixed(3) + ')';
-    ctx.shadowBlur = R * BEAM_GLOW;
-    ctx.beginPath();
-    ctx.arc(x, y, rad, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+
+    const reach = bv('reach', BEAM_REACH), bleed = bv('bleed', BEAM_BLEED);
+    const seat  = bv('seat',  BEAM_SEAT),  blob  = bv('blob',  BEAM_BLOB);
+    const out   = bv('side',  BEAM_SIDE) === 'outside';
+    const inward  = Math.max(0, out ? bleed : reach);
+    const outward = Math.max(0, out ? reach : bleed);
+    // The buffer holds whatever crosses the rim, which on the inside setting
+    // is almost nothing and on the outside setting is the whole throw.
+    const S = Math.ceil(R * (1 + outward) + R * blob * 0.5 + BEAM_PAD);
+    const C = S, D = S * 2;
+    if (!beamA) { beamA = document.createElement('canvas'); beamB = document.createElement('canvas'); }
+    if (beamA.width !== D) { beamA.width = beamA.height = D; beamB.width = beamB.height = D; }
+    const A = beamA.getContext('2d'), B = beamB.getContext('2d');
+
+    // 1. the colours, at their stations, in a buffer of their own
+    const hueT = Math.max(0.1, bv('hueSecs', BEAM_HUE_T));
+    const deg  = bv('hueDrift', BEAM_HUE_A) * Math.sin(t / hueT * Math.PI * 2);
+    const sat  = bv('sat', BEAM_SAT);
+    A.setTransform(1, 0, 0, 1, 0, 0);
+    A.globalCompositeOperation = 'source-over';
+    A.clearRect(0, 0, D, D);
+    for (const [ang, bw, bh, r0, g0, b0] of BEAM_AT) {
+      const rad = ang * Math.PI / 180;
+      const px = C + Math.cos(rad) * R * seat, py = C + Math.sin(rad) * R * seat;
+      const [r, g, b] = beamShift(r0, g0, b0, deg, sat);
+      A.save();
+      A.translate(px, py);
+      A.scale(Math.max(1, bw * R * blob), Math.max(1, bh * R * blob));
+      const gr = A.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gr.addColorStop(0, 'rgba(' + r + ',' + g + ',' + b + ',0.78)');
+      gr.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+      A.fillStyle = gr;
+      A.fillRect(-1, -1, 2, 2);
+      A.restore();
+    }
+
+    const turn = (t / Math.max(0.05, bv('spinSecs', BEAM_SPIN))) * Math.PI * 2;
+
+    // A ring of alpha that peaks ON the rim and falls away on both sides --
+    // a long way on the lit side, almost at once on the other. Which side is
+    // which is the only thing the side dial changes; everything below is the
+    // same light either way.
+    const ringMask = (bl, re, soft) => {
+      const r0 = Math.max(0, R * (1 - Math.max(0.01, bl))), r1 = R * (1 + Math.max(0.005, re));
+      const g2 = B.createRadialGradient(C, C, r0, C, C, r1);
+      const p  = Math.min(0.98, Math.max(0.02, (R - r0) / (r1 - r0)));
+      g2.addColorStop(0, 'rgba(255,255,255,0)');
+      g2.addColorStop(p * (1 - soft), 'rgba(255,255,255,0.8)');
+      g2.addColorStop(p, 'rgba(255,255,255,1)');
+      g2.addColorStop(p + (1 - p) * soft, 'rgba(255,255,255,0.55)');
+      g2.addColorStop(1, 'rgba(255,255,255,0)');
+      return g2;
+    };
+
+    // Two cuts over the same colours: once radially, to say how far from the
+    // edge the light lives, and once by the sweep, to say where around the
+    // edge it is lit.
+    const pass = (mask, stops, alpha, blur) => {
+      if (alpha <= 0.002) return;
+      B.setTransform(1, 0, 0, 1, 0, 0);
+      B.globalCompositeOperation = 'source-over';
+      B.clearRect(0, 0, D, D);
+      B.drawImage(beamA, 0, 0);
+      B.globalCompositeOperation = 'destination-in';
+      B.fillStyle = mask;  B.fillRect(0, 0, D, D);
+      B.fillStyle = beamSweep(B.createConicGradient(turn, C, C), stops);
+      B.fillRect(0, 0, D, D);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, alpha * str);
+      if (blur && 'filter' in ctx) ctx.filter = 'blur(' + blur + 'px)';
+      ctx.drawImage(beamB, x - C, y - C);
+      ctx.restore();
+    };
+
+    pass(ringMask(inward, outward, 0.45), BEAM_WIDE, bv('wash', BEAM_INNER), 0);
+    const tight = () => ringMask(inward * 0.35, outward * 0.35, 0.5);
+    pass(tight(), BEAM_NARROW, bv('rim', BEAM_RIM), 0);
+    pass(tight(), BEAM_NARROW, bv('bloom', BEAM_BLOOM),
+         Math.max(1.5, R * bv('blur', BEAM_BLUR)));
+
+    // The white lit edge the stylesheet puts under all of it, so the rim
+    // reads as catching light and not only as coloured.
+    const edge = bv('edge', BEAM_EDGE);
+    if (edge > 0.002) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, edge * str);
+      ctx.strokeStyle = beamSweep(ctx.createConicGradient(turn, x, y), BEAM_NARROW);
+      ctx.lineWidth = Math.max(0.8, R * 0.012);
+      ctx.beginPath();
+      ctx.arc(x, y, R - ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   let dx = new Float32Array(0), dy = dx, vx = dx, vy = dx;
@@ -2931,10 +3163,14 @@
       // it not to. The pointer wins the instant it is over a dot -- and
       // for good, not just for that frame: a glimpse is the field showing
       // itself while nobody is looking, and somebody is now.
-      if (teasing()) {
-        if (over >= 0) teaseGo = false;
-        else over = teaseAt(ringNow);
-      }
+      // The pointer still ends the run the instant it is over a dot -- a
+      // run is the field showing itself while nobody is looking, and
+      // somebody is now. What it no longer does is open anything: teaseAt
+      // and the choosing behind it (teaseList, the reach and spacing it
+      // scores on, TEASE_LIT) are left in place but unused, because which
+      // bubbles to glimpse is a hard question that was answered carefully
+      // and would have to be answered again to go back.
+      if (teasing() && over >= 0) teaseGo = false;
       // See all opens every bubble at once, and five sets cutting together
       // would be a strobe rather than a reading of any of them.
       // "See all" is not a hover: everything is open, nothing has been
@@ -3031,6 +3267,13 @@
         teaseT += (state.dt || 0) > ENTER_STALL ? 1 / 60 : dt;
         moving = true;
       }
+      // The run's own work. Outside the run it still has to be called, so
+      // whatever was out when it ended can come back up rather than being
+      // left dark; it frees its array and stops costing anything once the
+      // last dot has returned.
+      dropStep(ringNow ? ringNow.length : 0, dt);
+      // What is left of a flick after the finger has gone.
+      flingStep(dt);
       // Held at 1 while they run and eased out afterwards, so the swell
       // and the dock come back to the pointer rather than snapping on.
       //
@@ -3172,9 +3415,18 @@
       // thing -- a far orb is drawn in hairlines and a near one in solid
       // strokes. This is the orb page's limb fade, by the only means a
       // batched path leaves open.
-      let fade = 1;
+      // Out, for the opening run. Not in the path at all once it is gone,
+      // which is the only thing 0% opacity can mean where nineteen dots
+      // are one fill; on the way there the strokes thin and the disc
+      // shrinks, the same two levers the limb fade and the waking use.
+      const dv = dropAt(i);
+      if (dv >= 0.99) return;
+
+      let fade = 1 - dv;
+      if (dv > 0) { r *= 1 - dv * 0.85; if (r < 0.15) return; }
       if (globeT > 0 && place[i]) {
-        x = place[i].x; y = place[i].y; r = place[i].dot; fade = place[i].a;
+        x = place[i].x; y = place[i].y; r = place[i].dot;
+        fade *= place[i].a;
       }
       // Applied last, over the dock and the globe both, so the arrival
       // carries whatever arrangement the field happens to be in.
@@ -3333,9 +3585,9 @@
     // a ball, so it arrives exactly as fast as there is a solid disc for
     // it to sit on.
     glassOver(ctx, d.x, d.y, R, fill * A);
-    // The beam is not called here. It is built and kept below, but the
-    // live site runs without it while its look is still being settled.
-    // if (BEAM_ON) beamRing(ctx, d.x, d.y, R, open, t, A);
+    // Inside the rim, under the trim: the beam glows inward and is cut off
+    // at the edge, the way the original is clipped to its card.
+    if (beamGo()) beamRing(ctx, d.x, d.y, R, open, t, A);
     // Last, so it sits over the glass as well as the picture: the screen
     // is the page's own surface, and the glass is a thing on the page.
     fieldOver(ctx, d.x, d.y, R, d.pic, d.slot, t, tint * A);
@@ -3883,19 +4135,80 @@
 
   // A finger drag is the same gesture without a wheel: dragging up is
   // scrolling down, so the globe turns the same way under the thumb.
-  let touchY = null;
+  //
+  // Three things this has to do that the wheel does not.
+  //
+  // It has to take the gesture away from the browser. The page has nothing
+  // to scroll, so a drag the browser still owns becomes an overscroll
+  // bounce: the whole site rubberbands under the thumb while the globe
+  // sits there not turning. Only preventDefault on a non-passive touchmove
+  // stops that, which is why these are the one pair of non-passive
+  // listeners in the file -- and why the CSS now says touch-action: none
+  // on the body rather than on the canvas alone, since a drag that starts
+  // on bare background is a drag the browser would otherwise claim before
+  // the first move event ever arrives.
+  //
+  // It has to turn more per pixel. A thumb crosses a few hundred pixels in
+  // one stroke where a wheel runs as far as you keep spinning it, so at
+  // the desktop's rate the globe barely moves for the effort.
+  //
+  // And it has to keep going after the finger leaves. A flick that stops
+  // dead the instant you let go feels like a gear catching; the last of
+  // the speed is spent over the following second instead.
+  const TOUCH_GAIN = 2.2;   // thumb pixels to scroll pixels
+  const FLING_KEEP = 0.94;  // of the speed left after a sixtieth of a second
+  const FLING_MIN  = 8;     // px/s under which the glide has ended
+  const FLING_MAX  = 4200;  // and the fastest flick worth honouring
+  let touchY = null, touchT = 0, touchV = 0, fling = 0;
+
   window.addEventListener('touchstart', function (e) {
-    touchY = mine(e) && e.touches.length ? e.touches[0].clientY : null;
+    const ok = mine(e) && e.touches.length;
+    touchY = ok ? e.touches[0].clientY : null;
+    touchT = ok ? (e.timeStamp || performance.now()) : 0;
+    touchV = 0;
+    fling  = 0;   // a finger down stops the glide, which is what a hand
+                  //   reaching for a moving thing is asking for
   }, { passive: true });
+
   window.addEventListener('touchmove', function (e) {
     if (touchY === null || !e.touches.length) return;
-    const y = e.touches[0].clientY;
-    scrolled(touchY - y);
+    if (e.cancelable) e.preventDefault();
+    const y  = e.touches[0].clientY;
+    const ts = e.timeStamp || performance.now();
+    const dy = (touchY - y) * TOUCH_GAIN;
+    const dt = Math.max(1, ts - touchT) / 1000;
+    // Smoothed. One frame's pair of samples is noisy enough that a steady
+    // drag would hand the flick a speed it never had.
+    touchV = touchV * 0.7 + (dy / dt) * 0.3;
+    scrolled(dy);
     touchY = y;
+    touchT = ts;
     moving = true;
+  }, { passive: false });
+
+  window.addEventListener('touchend', function () {
+    if (touchY !== null) {
+      fling = Math.max(-FLING_MAX, Math.min(FLING_MAX, touchV));
+      if (Math.abs(fling) < FLING_MIN) fling = 0;
+    }
+    touchY = null;
+    if (fling) moving = true;
   }, { passive: true });
-  window.addEventListener('touchend', function () { touchY = null; },
-                          { passive: true });
+  window.addEventListener('touchcancel', function () {
+    touchY = null; fling = 0;
+  }, { passive: true });
+
+  // The glide, stepped from the frame loop beside everything else that
+  // moves. The decay is written per sixtieth of a second and raised to
+  // however many of those the frame actually took, so a slow frame costs
+  // the same speed as the quick frames it stands in for rather than less.
+  function flingStep(dt) {
+    if (!fling) return;
+    scrolled(fling * dt);
+    fling *= Math.pow(FLING_KEEP, dt * 60);
+    if (Math.abs(fling) < FLING_MIN) fling = 0;
+    moving = true;
+  }
 
   // ---- coming back ----------------------------------------------------------
   // Leave the tab and return, and the field arrives again: the dolly from
@@ -3950,9 +4263,9 @@
                             //   of its slack is in the layout.
   const AV_DOT   = 11;      // the drawn radius: the 22px orb, and that is
                             //   the only size it is ever drawn at
-  const AV_HOLD  = 0.11;    // seconds a glimpse is up -- quick, so the run
+  const AV_HOLD  = 0.17;    // seconds a glimpse is up -- quick, so the run
                             //   reads as flashes rather than a slideshow
-  const AV_FADE  = 0.06;    // and how long one takes to replace the last
+  const AV_FADE  = 0.09;    // and how long one takes to replace the last
   // Eight of the TWELVE dot textures, spread across the set rather than
   // taken off the front, so consecutive flashes are not neighbours that
   // look alike.

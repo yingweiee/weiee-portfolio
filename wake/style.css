@@ -326,3 +326,14 @@ html[data-swap=light]::view-transition-old(root){
   ::view-transition-old(root),::view-transition-new(root){animation:none}
 }
 }
+
+/* The page has nothing to scroll, so every drag belongs to the globe.
+   Without these the browser claims a drag that starts on bare background
+   before the first touchmove arrives, and the whole site rubberbands
+   under the thumb while the globe sits still. overscroll-behavior kills
+   the bounce; touch-action on the body is what stops the browser deciding
+   the gesture is a scroll in the first place. The canvas already said
+   this for itself -- the background never did. */
+html { overscroll-behavior: none; }
+body { overscroll-behavior: none; }
+body { touch-action: none; }

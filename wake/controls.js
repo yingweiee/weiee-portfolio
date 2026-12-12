@@ -146,7 +146,7 @@
     // multiple of the old fixed one, so 1 is the hairline this always
     // drew; opacity is what the single dial used to be, and keeps the
     // value it was set to.
-    outerStroke: 2,
+    outerStroke: 0.6,
     outerStrokeOpacity: 1     // 09
   };
   let glass = Object.assign({}, GLASS);
@@ -216,7 +216,71 @@
     // paused, one that settles has been attended to.
     hoverPause:  0.9
   };
+
+  // The border beam: the light that laps the rim of an open bubble.
+  //
+  // Defaults are the library's own numbers where they transfer -- 1.96s a
+  // lap, a 12s hue drift of plus and minus 30 degrees -- and this field's
+  // where they do not. The two that do not are the two that matter most, so
+  // they come first on the panel: the beam throws OUTWARD here, where the
+  // original clips its glow inside a card, and it is pitched to be seen over
+  // a photograph rather than over an empty dark ground.
+  const BEAM = {
+    // off takes the beam away entirely, for comparing against no beam at
+    // all without reloading. On a build with no panel this is not what
+    // decides it -- BEAM_ON in bubbles.js is, and it is false, so the live
+    // site has no beam whatever this says.
+    run:       "on",
+    // The headline: one multiplier over all three layers, for finding the
+    // pitch before touching any of them individually.
+    strength:  1,
+    // Which side of the rim the light falls on. inside is the original's own
+    // arrangement and the one this ships with; outside throws the same glow
+    // onto the page around the bubble instead, which is easier to see but
+    // turns the bubble into a lamp rather than an edge catching light.
+    side:      "inside",
+    // How far the glow reaches on the lit side, and how little of it crosses
+    // to the other. reach is the one to reach for first -- it changes the
+    // whole character. These two swap roles when side does, so reach is
+    // always the lit side whichever that is. On inside, bleed is the halo
+    // that escapes past the rim, and it wants to stay near nothing.
+    reach:     0.2,
+    bleed:     0.03,
+    // Seconds for one lap. Under about 1.2 it stops reading as light moving
+    // and starts reading as something spinning.
+    spinSecs:  2,
+    // The three layers, in the stylesheet's own proportions. wash is the
+    // body of the glow, rim the hairline on the edge, bloom the hairline
+    // again blurred -- bloom is most of what makes it read as light rather
+    // than as a drawn line, so it is the one to miss if it goes to 0.
+    wash:      1.5,
+    rim:       1.5,
+    bloom:     1.5,
+    blur:      0.365,
+    // The white lit edge under all of it, which keeps the rim reading as
+    // catching light and not only as coloured.
+    edge:      0.25,
+    // The nine colour stations: how big each is, and where it sits relative
+    // to the rim. seat 1 is on the edge, below 1 pulls them inside, above 1
+    // floats them off it -- and it wants to follow side, a touch inside for
+    // inside and on or just past the rim for outside. blob below about 0.6
+    // leaves gaps between stations and the rim goes patchy, which is the
+    // fault that made the earliest version invisible however far it was
+    // turned up.
+    blob:      2,
+    seat:      1.3,
+    // The palette drifts rather than holding still, so the colours are never
+    // quite the same twice. sat 0 takes the whole thing to white, which is
+    // worth seeing: it is the library's non-colourful variant.
+    hueDrift:  0,
+    hueSecs:   60,
+    sat:       1,
+    // How far a bubble has to be open before the beam starts. Near 0 it
+    // lights on the faintest hover; high, only a fully opened bubble has it.
+    minOpen:   0.5
+  };
   let orb = Object.assign({}, ORB);
+  let beam = Object.assign({}, BEAM);
 
   // The test patterns are a workshop thing, so they are tied to the same
   // gate as the panel: wherever the dials open, the patterns are on; on the
@@ -268,7 +332,10 @@
     glass: () => glass,
     // The globe's own numbers, same arrangement: one object, written into
     // rather than replaced, read every frame.
-    orb: () => orb
+    orb: () => orb,
+    // The beam's numbers. Same contract as glass and orb: one object, the
+    // panel writes into it, bubbles.js reads it every frame.
+    beam: () => beam
   };
 
   // The panel is a workshop tool, not part of the piece. It opens on a local
@@ -421,6 +488,30 @@
         hoverSize:  [ORB.hoverSize,  0.3,   3,    0.05],
         hoverLift:  [ORB.hoverLift,  0,     1,    0.01],
         hoverPause: [ORB.hoverPause, 0,     1,    0.01]
+      },
+
+      // The beam. Its own folder for the same reason the globe has one:
+      // nothing here paints a bubble or places one, it all lights one.
+      beam: {
+        _collapsed: true,
+        run:      { type: "select", default: BEAM.run, options: ["on", "off"] },
+        side:     { type: "select", default: BEAM.side,
+                    options: ["inside", "outside"] },
+        strength: [BEAM.strength, 0,    2.5,  0.02],
+        reach:    [BEAM.reach,    0,    1.2,  0.01],
+        bleed:    [BEAM.bleed,    0,    0.5,  0.005],
+        spinSecs: [BEAM.spinSecs, 0.4,  10,   0.02],
+        wash:     [BEAM.wash,     0,    1.5,  0.01],
+        rim:      [BEAM.rim,      0,    1.5,  0.01],
+        bloom:    [BEAM.bloom,    0,    1.5,  0.01],
+        blur:     [BEAM.blur,     0,    0.4,  0.005],
+        edge:     [BEAM.edge,     0,    1,    0.01],
+        blob:     [BEAM.blob,     0.2,  2,    0.05],
+        seat:     [BEAM.seat,     0.7,  1.4,  0.01],
+        hueDrift: [BEAM.hueDrift, 0,    180,  1],
+        hueSecs:  [BEAM.hueSecs,  2,    60,   0.5],
+        sat:      [BEAM.sat,      0,    2.5,  0.05],
+        minOpen:  [BEAM.minOpen,  0,    0.95, 0.01]
       }
     }, {
       onAction: function (path) {
@@ -514,6 +605,7 @@
       // than swapping the object out from under it.
       if (v.glass) Object.assign(glass, v.glass);
       if (v.globe) Object.assign(orb, v.globe);
+      if (v.beam) Object.assign(beam, v.beam);
       // Redraw the stencil first, then nudge the attribute ascii-wake watches
       // so it rebuilds its grid against the new one and redraws.
       if (window.ASCIIShape) window.ASCIIShape.redraw();
