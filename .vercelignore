@@ -17,10 +17,6 @@ assets/works/compositions/compositions-asset-04.webm
 # re-export starts from one — but the page loads only the .webp beside them.
 assets/**/*.png
 
-# The previous version of the site. Kept in the repo, not published — drop
-# this line to serve it at /v1/.
-v1/
-
 # Fleet's reference images. Local-only test covers; see the README in there.
 wake/assets/env/
 
