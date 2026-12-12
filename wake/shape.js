@@ -139,9 +139,27 @@
   // sits two pitches out along the middle row and its own radius has to
   // clear the edge, so past that point the canvas cannot hold what the dial
   // is asking for and the cluster stops growing rather than walking off it.
+  // On a phone the stage scales down with the viewport and everything on it
+  // scales with the stage, which keeps the composition but leaves these
+  // nineteen at about half the size they are on a desktop -- small enough
+  // that the picture inside one stops reading and the target gets fiddly
+  // under a thumb. The ring alone is doubled back. The word and the globe
+  // still scale, because those are a FIELD and want their density; these
+  // are the thing you are meant to look at and touch.
+  //
+  // It asks rather than forces: the room clamp below is untouched, so on a
+  // viewport too small to hold doubled dots the cluster grows as far as it
+  // fits and stops, exactly as it does when the dial is turned past the edge.
+  const RING_PHONE   = 640;   // css px of viewport; the breakpoint style.css uses
+  const RING_PHONE_X = 2;
+  function ringBoost() {
+    const vw = window.innerWidth || (RING_PHONE + 1);
+    return vw <= RING_PHONE ? RING_PHONE_X : 1;
+  }
+
   function ringPitch() {
     const C = window.ASCIIControls;
-    const want = (C && C.dotRadius ? C.dotRadius() : 3) * RING_DOT;
+    const want = (C && C.dotRadius ? C.dotRadius() : 3) * RING_DOT * ringBoost();
     const fit = ringFit();
     const reach = (RING_ROWS[Math.floor(RING_ROWS.length / 2)] - 1) / 2;
     const room = (Math.min(W, H) / 2) / (reach + fit);
