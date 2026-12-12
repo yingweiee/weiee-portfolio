@@ -1465,16 +1465,241 @@
   // them. Passing pic here was leaving five pairs of twins, because the
   // holders number themselves and the placeholders number by slot, so the
   // two runs overlap at the low end.
+  // ---- the dot textures, made here -----------------------------------------
+  // Nineteen of them, generated rather than photographed, so the ring has a
+  // texture of its own on every machine and nothing in it belongs to anybody
+  // else. Six families, three or four instances each, every instance given its
+  // own parameters and not just its own noise seed -- varying only the seed
+  // came back as the same figure nineteen times with different grain on it.
+  //
+  // They are built as 128px canvases and handed to gridFrom like any other
+  // cover, so the tone curve that makes the dots is the same one the work
+  // covers go through. The size is chosen against that curve: gridFrom reduces
+  // whatever it is given to 256 and then to a 64x64 grid, so there is nothing
+  // to be had from drawing more than this.
+  const MADE_N = 19;
+  const MADE = [
+    ['caustics', 1], ['caustics', 6], ['caustics', 19],
+    ['halftone', 18], ['halftone', 22], ['halftone', 12],
+    ['burst', 9], ['burst', 22], ['burst', 15],
+    ['marble', 6], ['marble', 1], ['marble', 16],
+    ['bloom', 11], ['bloom', 7], ['bloom', 9],
+    ['weave', 9], ['weave', 22], ['weave', 17], ['weave', 5]
+  ];
+  const MADE_SZ = 128;
+
+  function mRnd(seed) {
+    let s = seed >>> 0;
+    return function () {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967295;
+    };
+  }
+  function mPerm(seed) {
+    const r = mRnd(seed), p = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    for (let i = 255; i > 0; i--) {
+      const j = ((r() * (i + 1)) | 0) % (i + 1);
+      const t = p[i]; p[i] = p[j]; p[j] = t;
+    }
+    return p;
+  }
+  function mFade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+  function mNoise(p, x, y) {
+    const fx = Math.floor(x), fy = Math.floor(y);
+    const xi = fx & 255, yi = fy & 255;
+    const u = mFade(x - fx), v = mFade(y - fy);
+    const h = (a, b) => p[(p[a & 255] + b) & 255] / 255;
+    const n00 = h(xi, yi), n10 = h(xi + 1, yi);
+    const n01 = h(xi, yi + 1), n11 = h(xi + 1, yi + 1);
+    return (n00 * (1 - u) + n10 * u) * (1 - v) + (n01 * (1 - u) + n11 * u) * v;
+  }
+  function mFbm(p, x, y, oct) {
+    let a = 1, f = 1, s = 0, n = 0;
+    for (let i = 0; i < oct; i++) {
+      s += a * mNoise(p, x * f, y * f); n += a; a *= 0.5; f *= 2.03;
+    }
+    return s / n;
+  }
+  const mCl = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
+
+  const MADE_FAM = {
+    caustics: function (p, k, u, v) {
+      const wx = mFbm(p, u * k.w, v * k.w, 4) - 0.5;
+      const wy = mFbm(p, u * k.w + 5.3, v * k.w + 9.1, 4) - 0.5;
+      const x = u + wx * k.amp, y = v + wy * k.amp;
+      const am = [1.0, 0.5, 0.24];
+      let s = 0;
+      for (let i = 0; i < 3; i++)
+        s += am[i] * Math.abs(Math.sin((x * k.f[i] + y * k.f[i] * k.sh + i * 2.1) * Math.PI));
+      return mCl(0.15 + 0.9 * Math.pow(1 - s / 1.74, 2.2));
+    },
+    halftone: function (p, k, u, v) {
+      const b = mCl((mFbm(p, u * k.bf, v * k.bf, 4) - 0.35) / 0.42);
+      const sx = (u * Math.cos(k.ang) - v * Math.sin(k.ang)) * k.scr;
+      const sy = (u * Math.sin(k.ang) + v * Math.cos(k.ang)) * k.scr;
+      const cx = sx - Math.floor(sx) - 0.5, cy = sy - Math.floor(sy) - 0.5;
+      const rad = 0.12 + 0.62 * b;
+      return mCl(0.10 + 0.88 * (1 - Math.min(1, Math.hypot(cx, cy) / Math.max(1e-6, rad))));
+    },
+    burst: function (p, k, u, v) {
+      const dx = u - k.ox, dy = v - k.oy;
+      const ang = Math.atan2(dy, dx), d = Math.hypot(dx, dy);
+      const j = mFbm(p, Math.cos(ang) * 2.2, Math.sin(ang) * 2.2, 4);
+      const sp = Math.pow(Math.abs(Math.sin(ang * k.n + j * k.j)), 0.55);
+      return mCl(0.05 + 0.95 * (Math.exp(-d * k.core) * 0.75
+        + sp * Math.exp(-d * k.fall) * 0.6 + mFbm(p, u * 15, v * 15, 3) * 0.18));
+    },
+    marble: function (p, k, u, v) {
+      const q1 = mFbm(p, u * k.s, v * k.s, 5);
+      const q2 = mFbm(p, u * k.s + 3.7, v * k.s + 1.9, 5);
+      const w = mFbm(p, u * k.s + k.warp * q1, v * k.s + k.warp * q2, 5);
+      return mCl(0.5 + 0.5 * Math.sin((w * k.bands + u * k.tilt) * Math.PI * 2));
+    },
+    bloom: function (p, k, u, v) {
+      let s = 0;
+      for (let i = 0; i < k.n; i++) {
+        const t = i * 2.39996 + k.turn, rr = Math.sqrt((i + 1) / k.n) * k.spread;
+        const cx = 0.5 + rr * Math.cos(t) + (mNoise(p, i * 3.1, 0.5) - 0.5) * 0.16;
+        const cy = 0.5 + rr * Math.sin(t) + (mNoise(p, 0.5, i * 3.1) - 0.5) * 0.16;
+        const rad = k.r0 + k.r1 * mNoise(p, i * 1.7, i * 0.9);
+        const d2 = (u - cx) * (u - cx) + (v - cy) * (v - cy);
+        s += Math.exp(-d2 / (2 * rad * rad));
+      }
+      return mCl(s / k.norm + (mFbm(p, u * k.gf, v * k.gf, 4) - 0.5) * k.gamt);
+    },
+    weave: function (p, k, u, v) {
+      const w = mFbm(p, u * 1.3, v * 1.3, 4) - 0.5;
+      const p1 = Math.sin(((u * Math.cos(k.a1) + v * Math.sin(k.a1)) + w * 0.45) * k.f1);
+      const p2 = Math.sin(((u * Math.cos(k.a2) + v * Math.sin(k.a2)) - w * 0.45) * k.f2);
+      return mCl(0.5 + 0.42 * (p1 * 0.6 + p2 * 0.6) + 0.12 * (mFbm(p, u * 6, v * 6, 3) - 0.5));
+    }
+  };
+
+  function madeParams(fam, seed) {
+    const r = mRnd(Math.imul(seed, 2654435761) >>> 0);
+    r(); r(); r();
+    const mx = (a, b) => a + (b - a) * r();
+    if (fam === 'caustics') {
+      // f0 is drawn FIRST. The order these come off the generator is part of
+      // the instance: shuffle it and every caustics texture is a different one.
+      const f0 = mx(2.4, 3.6);
+      const w = mx(1.6, 2.4), amp = mx(0.7, 1.1), sh = mx(0.35, 0.85);
+      return { w: w, amp: amp, sh: sh,
+               f: [f0, f0 * mx(1.5, 1.75), f0 * mx(2.3, 2.8)] };
+    }
+    if (fam === 'halftone')
+      return { bf: mx(1.8, 2.8), ang: mx(0, 1.57), scr: mx(3.8, 5.6) };
+    if (fam === 'burst')
+      return { ox: mx(.34, .62), oy: mx(.34, .62), n: mx(7, 15),
+               j: mx(3.5, 6.5), core: mx(4.2, 6.4), fall: mx(1.9, 3.1) };
+    if (fam === 'marble')
+      return { s: mx(1.3, 2.0), warp: mx(3.0, 5.0), bands: mx(2.0, 3.1),
+               tilt: mx(-1.4, 1.4) };
+    if (fam === 'bloom') {
+      const n = mx(13, 22) | 0;
+      return { n: n, turn: mx(0, 6.28), spread: mx(.38, .50), r0: mx(.045, .07),
+               r1: mx(.06, .11), norm: mx(1.5, 2.2), gf: mx(6, 9), gamt: mx(.8, 1.1) };
+    }
+    const a1 = mx(0.1, 1.4);
+    return { a1: a1, a2: a1 + mx(1.3, 1.9), f1: mx(15, 23), f2: mx(21, 30) };
+  }
+
+  // Built on the dot that asks for one, and kept. 128px because gridFrom
+  // reduces whatever it is handed to 256 and then to a 64x64 grid, so
+  // drawing more than this buys nothing the tone curve would keep.
+  let madeSet = null;
+  function madeBuild(fam, seed) {
+    const S = MADE_SZ;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g2 = c.getContext('2d');
+    const img = g2.createImageData(S, S), d = img.data;
+    const p = mPerm(seed), k = madeParams(fam, seed), fn = MADE_FAM[fam];
+    const rnd = mRnd(seed ^ 0xA5A5);
+    let o = 0;
+    for (let y = 0; y < S; y++) {
+      const v = (y + 0.5) / S;
+      for (let x = 0; x < S; x++) {
+        let t = fn(p, k, (x + 0.5) / S, v) + (rnd() - 0.5) * 0.045;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const q = (t * 255) | 0;
+        d[o++] = q; d[o++] = q; d[o++] = q; d[o++] = 255;
+      }
+    }
+    g2.putImageData(img, 0, 0);
+    return c;
+  }
+  function madeCover(k) {
+    if (!madeSet) madeSet = new Array(MADE_N);
+    // One at a time, and only the one asked for. Measured: the whole set is
+    // 110ms, which is a tenth of a second dropped into the frame where the
+    // field is supposed to be waking up. The dots arrive staggered, so built
+    // on demand they cost about six milliseconds each and land in different
+    // frames, where nothing can see them.
+    if (!madeSet[k]) madeSet[k] = madeBuild(MADE[k][0], MADE[k][1]);
+    return madeSet[k] || null;
+  }
+
+  // ---- the twelve, as what the dots are screened from ----------------------
+  // A dot is 21px of disc cut into stroke columns, so what survives of a
+  // picture here is its TONE and nothing else: not its colour, which
+  // gridFrom discards, and not its subject, which twelve strokes cannot
+  // hold. That is the whole reason a photograph does this job where a
+  // screenshot does not, and it is why these files are 256px. gridFrom
+  // reduces anything it is handed to 256 before it touches it, so beyond
+  // that is bytes a visitor pays for and no dot ever sees -- 118KB for the
+  // twelve rather than 805KB.
+  // Written out rather than built from a counter, because tools/bundle.mjs
+  // finds what to inline by scanning this file for QUOTED absolute paths.
+  // A path assembled at runtime is invisible to it, and the self-contained
+  // page would ask the disk root for twelve files that are not there.
+  const PHOTO_SRCS = [
+    "/wake/assets/dots/dot-01.webp", "/wake/assets/dots/dot-02.webp",
+    "/wake/assets/dots/dot-03.webp", "/wake/assets/dots/dot-04.webp",
+    "/wake/assets/dots/dot-05.webp", "/wake/assets/dots/dot-06.webp",
+    "/wake/assets/dots/dot-07.webp", "/wake/assets/dots/dot-08.webp",
+    "/wake/assets/dots/dot-09.webp", "/wake/assets/dots/dot-10.webp",
+    "/wake/assets/dots/dot-11.webp", "/wake/assets/dots/dot-12.webp"
+  ];
+  const PHOTO_N = PHOTO_SRCS.length;
+  let photos = null;
+  function photoCover(k) {
+    if (!photos) {
+      photos = PHOTO_SRCS.map(function (src) {
+        const im = new Image();
+        im.src = src;
+        return im;
+      });
+    }
+    const im = photos[k];
+    return im && im.complete && im.naturalWidth ? im : null;
+  }
+
   const dotCoverFor = (pic, slot) => {
     if (gl().covers === 'test') return coverFor(pic);
+    const k = slot === undefined ? pic : slot;
+    const n = ((k | 0) % MADE_N + MADE_N) % MADE_N;
+    if (gl().dotCovers === 'photo') {
+      // Twelve pictures into nineteen places, by cycling rather than by
+      // filling the last seven with made textures. That was the first
+      // arrangement and it was wrong: a repeat two rows away goes unseen,
+      // while a texture of a DIFFERENT KIND sits there and announces
+      // itself -- the bottom four read as woven against photographic and
+      // were spotted straight off. Twins are the cheaper defect.
+      const im = photoCover(n % PHOTO_N);
+      if (im) return im;
+    }
+    if (gl().dotCovers === 'made') {
+      const im = madeCover(n);
+      if (im) return im;
+    }
     if (gl().dotCovers === 'env') {
-      const k = slot === undefined ? pic : slot;
       const im = envCover(((k | 0) % ENV_N + ENV_N) % ENV_N);
       if (im) return im;
     }
     return coverFor(pic);
   };
-
   // ---- the dots as pictures -------------------------------------------------
   // Before a dot opens it is not a blank disc: it is its own cover, screened
   // into vertical strokes whose width follows the brightness underneath.

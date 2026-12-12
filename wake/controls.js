@@ -57,12 +57,16 @@
     // texture at dot size where a screenshot does not; "work" is the
     // project covers, as before.
     //
-    // "work" here, and the gate below turns it to "env" wherever the panel
-    // opens — see the note there. The default has to be the shippable one:
-    // Fleet's pictures are vercelignored, so a live page left on "env"
-    // would ask for five files that are not there, get five 404s and fall
-    // back to these anyway.
-    dotCovers:   "work",
+    // What the DOTS are screened from, which is not what the bubbles show.
+    // "photo" is the twelve pictures in wake/assets/dots, with the made
+    // textures filling the last seven of the nineteen places. "made" is
+    // all nineteen generated, no files at all. "env" is Fleet's maps, for
+    // anyone comparing against them, and "work" puts the project covers
+    // back on the dots as well.
+    //
+    // No gate on any of these: the workshop and the live site run the same
+    // one, so what is tuned here is what ships.
+    dotCovers:   "photo",
     // What an open bubble holds. "picture" is the project's own stills,
     // cutting between them on the flash clock. "logo" is the site's mark on
     // a gradient of the bubble's own — the same mark in all five, a
@@ -221,12 +225,11 @@
   // a dial back, which is the kind of mistake that only ever gets noticed
   // by the person it is meant to impress.
   if (wanted()) glass.covers = "test";
-  // Fleet's environment maps on the dots, on the same gate and for the same
-  // reason: they are a workshop thing. Where the panel opens they are there
-  // to be screened from, and where it does not — the live site — the dots
-  // are the work covers and nothing is ever requested from a folder that
-  // was never deployed.
-  if (wanted()) glass.dotCovers = "env";
+  // No gate on the dot textures any more. They used to be Fleet's, which
+  // could not be deployed, so the workshop ran on them and the live site
+  // quietly fell back to the work covers -- two different pieces, and the
+  // one being tuned was the one nobody saw. The made set ships, so both
+  // run it and there is nothing here to put back.
 
   // The piece reads these every frame. It runs fine with no panel at all —
   // if DialKit fails to load these just stay at the defaults.
@@ -372,7 +375,7 @@
         // had its say. Reading the frozen one here hands the panel "work"
         // and the first subscribe writes it straight back over the gate.
         dotCovers: { type: "select", default: glass.dotCovers,
-                     options: ["env", "work"] },
+                     options: ["photo", "made", "env", "work"] },
         bubble: { type: "select", default: GLASS.bubble,
                   options: ["logo", "picture"] },
         logoHue:     [GLASS.logoHue,     0,    359, 1],
