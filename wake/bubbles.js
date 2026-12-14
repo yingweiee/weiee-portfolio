@@ -941,35 +941,64 @@
   // It wants to be the same every frame within a beat and different on the
   // next one, which is what a hash gives for free; picking into an array
   // would be the same answer plus an allocation on every beat.
-  const DROP_SHARE = 0.4;    // share of the field out at any one beat
+  const DROP_AT    = 2;      // dots out at any one beat
   const DROP_RISE  = 0.055;  // seconds to go out
   const DROP_FALL  = 0.1;    // and rather slower to come back, so the field
                              //   reads as settling rather than blinking
   let   drop     = null;     // per-dot level, 1 is gone
+  let   dropOut  = null;     // and which of them this beat has taken
   let   dropSlot = -1;
 
-  function dropPicked(i, slot) {
+  function dropHash(i, slot) {
     let h = (i * 374761393 + slot * 668265263) | 0;
     h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296 < DROP_SHARE;
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+
+  // Exactly DROP_AT of them, which a probability cannot promise. This ran
+  // on a share of the field at first, and a share is a coin flip per dot:
+  // at four in ten a beat was about as likely to take seven of the nineteen
+  // as three, the overlap from the beat before landed on top of that, and
+  // what should have read as a few dots going out read as the whole field
+  // flickering. Taking the lowest hashes is the same scatter with the count
+  // nailed down -- still no stored list, still the same answer on every
+  // frame of a beat and a different one on the next.
+  function dropPick(n, slot) {
+    if (!dropOut || dropOut.length !== n) dropOut = new Uint8Array(n);
+    dropOut.fill(0);
+    const k = Math.max(0, Math.min(DROP_AT, n));
+    for (let p = 0; p < k; p++) {
+      let best = -1, bestH = 0;
+      for (let i = 0; i < n; i++) {
+        if (dropOut[i]) continue;
+        const h = dropHash(i, slot);
+        if (best < 0 || h < bestH) { best = i; bestH = h; }
+      }
+      if (best >= 0) dropOut[best] = 1;
+    }
   }
 
   function dropStep(n, dt) {
     const on = teasing();
     if (!on && !drop) return;
-    if (!drop || drop.length !== n) { drop = new Float32Array(n); dropSlot = -1; }
+    if (!drop || drop.length !== n) {
+      drop = new Float32Array(n); dropOut = null; dropSlot = -1;
+    }
     const slot = on ? Math.floor((teaseT - TEASE_WAIT) / TEASE_HOLD) : -1;
-    if (slot !== dropSlot) dropSlot = slot;
+    // Chosen once a beat rather than once a frame: the answer cannot change
+    // within a beat, and a selection is more than a hash lookup.
+    if (slot !== dropSlot) { dropSlot = slot; if (on) dropPick(n, slot); }
     let live = false;
     for (let i = 0; i < n; i++) {
-      const want = on && dropPicked(i, dropSlot);
+      const want = on && dropOut && dropOut[i];
       drop[i] += want ? dt / DROP_RISE : -dt / DROP_FALL;
       if (drop[i] > 1) drop[i] = 1;
       if (drop[i] < 0) drop[i] = 0;
       if (drop[i] > 0) live = true;
     }
     if (live) moving = true;
-    else if (!on) drop = null;   // nothing out and nothing running: stop paying
+    else if (!on) { drop = null; dropOut = null; }   // nothing out and
+                                     //   nothing running: stop paying
   }
 
   const dropAt = (i) => (drop && i >= 0 && i < drop.length) ? drop[i] : 0;
@@ -2969,15 +2998,35 @@
     // of the boost. The hexagon's own room clamp in shape.js does the same
     // job the same way.
     const GLOBE_MAX = 0.33;   // of the short side, orbs and depth included
+    // And a little more of it on a phone. The clamp above is what the globe
+    // actually runs into there -- the phone boost asks for 0.425 of the
+    // short side and gets 0.33 -- so raising the wish alone would change
+    // nothing, and this has to lift the ceiling with it or it is not a
+    // change at all.
+    //
+    // Twelve per cent of 0.33 is 0.37, and it fits, but it spends the whole
+    // of the room the 0.33 was keeping. Measured on a 375px phone by turning
+    // the sphere a full revolution and opening the outermost orb at each
+    // step: the closest the field ever came to the canvas edge was 6 css px
+    // before and 1 after, and neither setting ever actually cut an orb.
+    // Everything here is a share of the stage, so that margin is the same
+    // fraction on any phone and a narrower screen does not make it worse --
+    // but there is nothing left for a change that makes an open orb bigger,
+    // and bubbleSize is the dial that would do it.
+    const GLOBE_PHONE = 1.12;
     const gBoost = (function () {
       try {
         const S = window.ASCIIShape;
         return S && S.phoneBoost ? S.phoneBoost() : 1;
       } catch (e) { return 1; }
     })();
+    // The boost is 1 on anything wider than a phone, so this leaves the
+    // desktop globe exactly where it was rather than scaling everything
+    // and clamping the difference back off.
+    const phone = gBoost > 1 ? GLOBE_PHONE : 1;
     const Rs = Math.min(
-      Math.min(W, H) * GLOBE_MAX,
-      Math.min(W, H) * gv('globeSize', GLOBE_R) * gBoost
+      Math.min(W, H) * GLOBE_MAX * phone,
+      Math.min(W, H) * gv('globeSize', GLOBE_R) * gBoost * phone
         * Math.min(1, Math.sqrt(n / GLOBE_N0)));
     // Only ever a hold on the globe: in the hexagon there is no turn to
     // take, and leaving it held there would freeze the sphere's first
@@ -4264,30 +4313,9 @@
                             //   of its slack is in the layout.
   const AV_DOT   = 11;      // the drawn radius: the 22px orb, and that is
                             //   the only size it is ever drawn at
-  const AV_HOLD  = 0.17;    // seconds a glimpse is up -- quick, so the run
-                            //   reads as flashes rather than a slideshow
-  const AV_FADE  = 0.09;    // and how long one takes to replace the last
-  // Eight of the TWELVE dot textures, spread across the set rather than
-  // taken off the front, so consecutive flashes are not neighbours that
-  // look alike.
-  //
-  // These used to be eight of Fleet's nineteen environment maps, and when
-  // those left the repo the run went quiet: lit() asks whether ENV_URIS
-  // exists, it does not, and the avatar has been showing the face alone
-  // ever since. The dot textures are the right source anyway -- they are
-  // what the nineteen are screened from, so the orb in the corner now
-  // flashes the same pictures the field is made of.
-  const AV_ENV   = [0, 2, 3, 5, 6, 8, 9, 11];
-
-  // One grid per picture, for good. gridFrom draws it into a 256px canvas
-  // and reduces that to 64x64 -- affordable once each and out of the
-  // question sixty times a second.
-  const envGrids = new Map();
-  function envGrid(im) {
-    let g = envGrids.get(im);
-    if (g === undefined) { g = gridFrom(im); envGrids.set(im, g); }
-    return g;
-  }
+  const AV_RISE  = 0.16;    // seconds for the beam to come up under the
+                            //   pointer, and rather longer to go back out,
+  const AV_FALL  = 0.3;     //   so leaving reads as a light fading
 
   function avatar(host) {
     if (!host) return;
@@ -4300,10 +4328,9 @@
     const g = cv.getContext('2d');
     const hit = host.closest('.wake-corner') || host;
 
-    let face = null;                    // the portrait's tone grid
+    let face = null;          // the portrait's tone grid
     let dpr = 0, hot = false, raf = 0, t0 = 0, last = 0, held = 0;
-    let from = null, to = null, u = 1;  // the crossfading pair, and how far
-    let since = 0, idx = 0;
+    let lift = 0;             // how far the beam is up, 0 at rest
 
     const size = () => {
       const d = window.devicePixelRatio || 1;
@@ -4318,30 +4345,9 @@
       catch (e) { return '#888'; }
     };
 
-    // Whichever of the eight have arrived, as grids. photoCover starts the
-    // load on its first call and answers null until an image is ready, so
-    // the run simply grows as they decode, and on the first hover of a
-    // cold page it may be the face alone for a moment.
-    //
-    // No existence gate any more. The old one asked whether ENV_URIS was
-    // defined, which was a fair question of files that might not be in
-    // the build; these twelve are inlined by the bundler and served by
-    // the site, so the only reason one is missing is that it has not
-    // decoded yet, and that answers itself a frame later.
-    const lit = () => {
-      const out = [];
-      for (let i = 0; i < AV_ENV.length; i++) {
-        const im = photoCover(AV_ENV[i] % PHOTO_N);
-        const gr = im && envGrid(im);
-        if (gr) out.push(gr);
-      }
-      return out;
-    };
-
-    // Every state is drawn in the page's own ink. What a glimpse borrows
-    // from its picture is the TONE GRID -- where the strokes thicken and
-    // thin -- and nothing else, so the run reads as the orb turning
-    // through a set of patterns rather than flashing pictures at you.
+    // Drawn in the page's own ink, always. The orb is the portrait reduced
+    // to where the strokes thicken and thin, and that is the whole of what
+    // it shows -- the beam is light laid over it, not a picture under it.
     const draw = (grid, t, alpha) => {
       if (!grid || alpha <= 0.002) return;
       const amt0 = gl().wave;
@@ -4366,15 +4372,26 @@
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, AV_BOX, AV_BOX);
       if (!face) return;
-      draw(from || face, t, 1 - u);
-      draw(to || face, t, u);
+      draw(face, t, 1);
+      // The same beam the bubbles get, around the same kind of disc. It is
+      // the one thing in the corner that is not a smaller copy of the field
+      // -- it is the field's own light on the field's own twentieth dot --
+      // so it goes through beamRing rather than through an imitation of it,
+      // and every dial that moves the bubbles' beam moves this one.
+      //
+      // beamRing refuses anything under ten pixels, because below that the
+      // nine colour stations land on top of each other and the sweep has no
+      // room to read; AV_DOT is eleven, which clears it by one. Openness
+      // stands in for the swell: the orb never opens, so the hover IS the
+      // openness, eased so the light arrives rather than snapping on.
+      if (beamGo()) beamRing(g, AV_BOX / 2, AV_BOX / 2, AV_DOT, lift, t, 1);
     };
 
     // Frozen between visits, and frozen WHERE IT STOPPED rather than at
     // phase zero: the wave is a travelling thing, and snapping it back to
     // the start the instant the pointer leaves is a jump the eye catches
     // even on a 22px orb.
-    const rest = () => { from = null; to = null; u = 1; idx = 0; paint(held); };
+    const rest = () => { lift = 0; paint(held); };
 
     // Advanced by ELAPSED TIME, not a fixed slice per frame: counted in
     // frames, these durations would only be durations on a 60Hz display,
@@ -4385,20 +4402,16 @@
       const dt = Math.min(0.05, (ms - last) / 1000) || 0;
       last = ms;
       const t = held + (ms - t0) / 1000;
-      if (u < 1) u = Math.min(1, u + dt / AV_FADE);
-      if (hot) {
-        since += dt;
-        if (since >= AV_HOLD) {
-          since = 0;
-          const seq = [null].concat(lit());   // the face, then the eight
-          idx = (idx + 1) % seq.length;
-          from = to; to = seq[idx]; u = 0;
-        }
-      }
+      // Up while the pointer is on it, down when it leaves. Both directions
+      // run on the clock rather than on a frame count, for the reason the
+      // wave does: a frame is not a duration anywhere but on a 60Hz screen.
+      lift += (hot ? dt / AV_RISE : -dt / AV_FALL);
+      if (lift > 1) lift = 1;
+      if (lift < 0) lift = 0;
       paint(t);
-      // Kept awake while the pointer is down on it, so the wave runs, and
-      // afterwards only until the last glimpse has faded back to the face.
-      if (hot || u < 1) raf = requestAnimationFrame(frame);
+      // Awake while the pointer is on it, so the wave runs and the sweep
+      // turns, and afterwards only until the light has gone back out.
+      if (hot || lift > 0) raf = requestAnimationFrame(frame);
       else { held = t; t0 = 0; }
     };
 
@@ -4413,12 +4426,8 @@
     if (img.complete && (img.naturalWidth || 0) > 0) ready();
     else img.addEventListener('load', ready, { once: true });
 
-    hit.addEventListener('pointerenter', () => {
-      hot = true; since = AV_HOLD; wake();
-    });
-    hit.addEventListener('pointerleave', () => {
-      hot = false; from = to; to = null; u = 0; wake();
-    });
+    hit.addEventListener('pointerenter', () => { hot = true;  wake(); });
+    hit.addEventListener('pointerleave', () => { hot = false; wake(); });
 
     // The ink is a theme value, and a frozen frame does not repaint itself.
     try {
