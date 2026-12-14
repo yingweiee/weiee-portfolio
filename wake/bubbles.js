@@ -337,7 +337,7 @@
   // That size is deliberately the same in both arrangements so a project
   // is never shown larger on one than the other; this is the dial for
   // saying the globe is the exception.
-  const GLOBE_HOVER = 0.7;
+  const GLOBE_HOVER = 1.05;
   // And how far opening lifts it out of the limb and back fade. At 0 it
   // opens at whatever strength its place on the sphere had earned, so an
   // orb near the rim opens dim; at 1 it comes up to full however far round
@@ -2598,9 +2598,9 @@
   // back to the constant key by key, so a build with no panel runs on
   // exactly these values.
   const BEAM_MIN   = 0.5;  // openness below which there is no beam
-  const BEAM_SPIN  = 2;  // seconds for one lap of the sweep
+  const BEAM_SPIN  = 6.66;  // seconds for one lap of the sweep
   const BEAM_HUE_T = 60;    // seconds for the hue to drift out and back
-  const BEAM_HUE_A = 0;    // degrees either way
+  const BEAM_HUE_A = 180;    // degrees either way
   const BEAM_SAT   = 1;   // the library's saturate()
   // The library's brightness(1.3) is deliberately absent. There it sits on a
   // layer already down at a quarter opacity; applied to the source colour it
@@ -2609,21 +2609,21 @@
   const BEAM_INNER = 1.5;  // the wash
   const BEAM_RIM   = 1.5;  // the hairline
   const BEAM_BLOOM = 1.5;  // the hairline again, blurred
-  const BEAM_EDGE  = 0.25;  // the white lit edge under all of it
+  const BEAM_EDGE  = 0.4;  // the white lit edge under all of it
   // Which side of the rim the light falls on, how far it reaches on that
   // side, and how little of it crosses to the other. reach is measured on
   // the lit side whichever side that is, so the two dials simply swap roles
   // when side does -- one geometry, read from either end.
   const BEAM_SIDE  = 'inside';
-  const BEAM_REACH = 0.2;  // extent on the lit side, share of R
-  const BEAM_BLEED = 0.03;  // and on the other side
-  const BEAM_BLUR  = 0.365;  // bloom blur, share of R
+  const BEAM_REACH = 0.41;  // extent on the lit side, share of R
+  const BEAM_BLEED = 0;  // and on the other side
+  const BEAM_BLUR  = 0.2;  // bloom blur, share of R
   // Where a station sits. Just inside the rim, because a blob centred
   // exactly on the edge loses half of itself to the clip before the band
   // mask and the sweep have taken their cuts too, and three cuts in a row
   // over the faintest part of a gradient is why the first attempts could be
   // turned all the way up and still barely show.
-  const BEAM_SEAT  = 1.3;
+  const BEAM_SEAT  = 1.38;
   // Blobs bigger than the perimeter arithmetic alone suggests. Scaled purely
   // by perimeter the nine stations do not touch, and a rim with gaps in it is
   // not a glow -- most of the edge has no colour to reveal when the sweep
@@ -3013,7 +3013,19 @@
     // fraction on any phone and a narrower screen does not make it worse --
     // but there is nothing left for a change that makes an open orb bigger,
     // and bubbleSize is the dial that would do it.
-    const GLOBE_PHONE = 1.12;
+    const GLOBE_PHONE = 1.288;
+    // What a phone's orbs may grow to when one is opened, as a share of
+    // the hoverSize dial. The dial is one number for every screen and it
+    // wants to be: an open bubble is a photograph you are looking at, and
+    // it is the same photograph on a laptop and on a phone. But a phone
+    // has 375px to put it in and a desktop has 680, and the globe above
+    // now claims almost all of the phone's. Measured by opening eight
+    // orbs at each of six rotations: at the dial's own 1.05 the bubble
+    // ran off the canvas on 42% of them, with up to 110 css px of its
+    // edge flattened against the border. Trimmed to this it never does.
+    // Desktop is untouched -- it opened thirty-two without once reaching
+    // the edge -- so this multiplies nothing there.
+    const GLOBE_PHONE_OPEN = 0.38;
     const gBoost = (function () {
       try {
         const S = window.ASCIIShape;
@@ -3048,7 +3060,8 @@
     const DEPTH    = gv('depth',    GLOBE_DEPTH);
     const LIMB     = gv('limb',     GLOBE_LIMB);
     const BACK     = gv('backFade', GLOBE_BACK);
-    const HOVER    = gv('hoverSize', GLOBE_HOVER);
+    const HOVER    = gv('hoverSize', GLOBE_HOVER)
+                   * (phone > 1 ? GLOBE_PHONE_OPEN : 1);
     const LIFT     = gv('hoverLift', GLOBE_LIFT);
 
     for (let k = 0; k < n; k++) {

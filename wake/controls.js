@@ -32,7 +32,7 @@
   "use strict";
 
   // dotSize is in css px: a dot's radius.
-  const DEFAULTS = { shape: "circle", dotSize: 4.0, dotGap: 0.35, opacity: 1,
+  const DEFAULTS = { shape: "circle", dotSize: 4, dotGap: 0.35, opacity: 1,
                      lineWidth: 0.6 };
   let values = Object.assign({}, DEFAULTS);
 
@@ -204,7 +204,7 @@
     // The two arrangements deliberately agree, so a project is never shown
     // larger in one than the other; this is how you say the globe is the
     // exception.
-    hoverSize:   0.7,
+    hoverSize:   1.05,
     // And how far opening lifts it out of the limb and back fade. 0 opens
     // it at whatever strength its place on the sphere had earned, so an
     // orb near the rim opens dim; 1 brings it to full wherever it is.
@@ -233,7 +233,7 @@
     run:       "on",
     // The headline: one multiplier over all three layers, for finding the
     // pitch before touching any of them individually.
-    strength:  1,
+    strength:  1.5,
     // Which side of the rim the light falls on. inside is the original's own
     // arrangement and the one this ships with; outside throws the same glow
     // onto the page around the bubble instead, which is easier to see but
@@ -244,11 +244,11 @@
     // whole character. These two swap roles when side does, so reach is
     // always the lit side whichever that is. On inside, bleed is the halo
     // that escapes past the rim, and it wants to stay near nothing.
-    reach:     0.2,
-    bleed:     0.03,
+    reach:     0.41,
+    bleed:     0,
     // Seconds for one lap. Under about 1.2 it stops reading as light moving
     // and starts reading as something spinning.
-    spinSecs:  2,
+    spinSecs:  6.66,
     // The three layers, in the stylesheet's own proportions. wash is the
     // body of the glow, rim the hairline on the edge, bloom the hairline
     // again blurred -- bloom is most of what makes it read as light rather
@@ -256,10 +256,10 @@
     wash:      1.5,
     rim:       1.5,
     bloom:     1.5,
-    blur:      0.365,
+    blur:      0.2,
     // The white lit edge under all of it, which keeps the rim reading as
     // catching light and not only as coloured.
-    edge:      0.25,
+    edge:      0.4,
     // The nine colour stations: how big each is, and where it sits relative
     // to the rim. seat 1 is on the edge, below 1 pulls them inside, above 1
     // floats them off it -- and it wants to follow side, a touch inside for
@@ -268,11 +268,11 @@
     // fault that made the earliest version invisible however far it was
     // turned up.
     blob:      2,
-    seat:      1.3,
+    seat:      1.38,
     // The palette drifts rather than holding still, so the colours are never
     // quite the same twice. sat 0 takes the whole thing to white, which is
     // worth seeing: it is the library's non-colourful variant.
-    hueDrift:  0,
+    hueDrift:  180,
     hueSecs:   60,
     sat:       1,
     // How far a bubble has to be open before the beam starts. Near 0 it
