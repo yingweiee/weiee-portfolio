@@ -2631,6 +2631,7 @@
   const BEAM_RIM   = 1.5;  // the hairline
   const BEAM_BLOOM = 1.5;  // the hairline again, blurred
   const BEAM_EDGE  = 0.4;  // the white lit edge under all of it
+  const BEAM_OP    = 1;    // and how much of the finished thing shows
   // Which side of the rim the light falls on, how far it reaches on that
   // side, and how little of it crosses to the other. reach is measured on
   // the lit side whichever side that is, so the two dials simply swap roles
@@ -2727,7 +2728,14 @@
     // rather than snapping on behind it.
     const amt = (open - minOpen) / (1 - minOpen || 1);
     const str = amt * amt * (3 - 2 * amt) * a * bv('strength', 1);
-    if (str <= 0.01) return;
+    // Kept out of str on purpose. str goes through Math.min(1, ...) at every
+    // composite below, and at the shipping values the wash and rim layers
+    // already come out past 1 and are cut back to it -- so anything folded
+    // into str there is simply clipped off again and the dial would do
+    // nothing until strength itself dropped under about two thirds. Applied
+    // outside the clamp it scales what is actually on screen.
+    const beamOp = bv('opacity', BEAM_OP);
+    if (str <= 0.01 || beamOp <= 0.002) return;
 
     const reach = bv('reach', BEAM_REACH), bleed = bv('bleed', BEAM_BLEED);
     const seat  = bv('seat',  BEAM_SEAT),  blob  = bv('blob',  BEAM_BLOB);
@@ -2796,7 +2804,7 @@
       B.fillStyle = beamSweep(B.createConicGradient(turn, C, C), stops);
       B.fillRect(0, 0, D, D);
       ctx.save();
-      ctx.globalAlpha = Math.min(1, alpha * str);
+      ctx.globalAlpha = Math.min(1, alpha * str) * beamOp;
       if (blur && 'filter' in ctx) ctx.filter = 'blur(' + blur + 'px)';
       ctx.drawImage(beamB, x - C, y - C);
       ctx.restore();
@@ -2813,7 +2821,7 @@
     const edge = bv('edge', BEAM_EDGE);
     if (edge > 0.002) {
       ctx.save();
-      ctx.globalAlpha = Math.min(1, edge * str);
+      ctx.globalAlpha = Math.min(1, edge * str) * beamOp;
       ctx.strokeStyle = beamSweep(ctx.createConicGradient(turn, x, y), BEAM_NARROW);
       ctx.lineWidth = Math.max(0.8, R * 0.012);
       ctx.beginPath();

@@ -234,6 +234,14 @@
     // The headline: one multiplier over all three layers, for finding the
     // pitch before touching any of them individually.
     strength:  1.5,
+    // How much of the finished beam you actually see. Not the same knob as
+    // strength, which multiplies each layer BEFORE that layer is clamped --
+    // at the values here wash and rim already come out past 1 and are cut
+    // back to it, so turning strength down changes nothing at all until it
+    // drops under about 0.67. This one scales the result after the clamp,
+    // so it is the one that dims the beam rather than remixing it: 1 is
+    // exactly what it looks like now, and it fades evenly to nothing.
+    opacity:   1,
     // Which side of the rim the light falls on. inside is the original's own
     // arrangement and the one this ships with; outside throws the same glow
     // onto the page around the bubble instead, which is easier to see but
@@ -498,6 +506,7 @@
         side:     { type: "select", default: BEAM.side,
                     options: ["inside", "outside"] },
         strength: [BEAM.strength, 0,    2.5,  0.02],
+        opacity:  [BEAM.opacity,  0,    1,    0.01],
         reach:    [BEAM.reach,    0,    1.2,  0.01],
         bleed:    [BEAM.bleed,    0,    0.5,  0.005],
         spinSecs: [BEAM.spinSecs, 0.4,  10,   0.02],
