@@ -155,19 +155,28 @@
     // app itself rather than to somebody's site, and the WORK line says so
     // instead of naming a service.
     //
-    // ONE picture, and that is the whole set. It had nine -- the panel, the
-    // settings, the paper slips -- and the run through them was the problem:
-    // every other bubble here shows a client's work, where a cycle reads as
-    // a portfolio. On the one thing you can actually go and use, the cycle
-    // read as a demo reel playing at you. A single still of the finished
-    // receipt says what it is and lets the link do the rest.
+    // Three pictures, and the cycle is back. It ran to nine once -- the
+    // panel, the settings, the paper slips -- and that set was the problem
+    // rather than the cycling: nine views of a product's furniture played
+    // at you is a demo reel, and the bubble was right to be cut to one.
     //
-    // coverFor indexes IMG_SETS[pic] by the flash clock, so a set of one
-    // needs no flag to stop it: there is nowhere for the index to go.
+    // These three are not that. They are one receipt, followed through:
+    // the flower someone was sent, what it says when you read it, and the
+    // moment it lands on the person it was for. That is a thing happening,
+    // and a sequence is the only way to show it -- a single still can hold
+    // the artifact or the delight, never both.
     //
-    // Near-white paper at 0.93 against the 0.15 the teaser asks, so it
-    // remains among the likeliest to be picked for the opening run.
-    ["/assets/works/receiptor/receiptor-cover.webp"],
+    // coverFor indexes IMG_SETS[pic] by the flash clock and flashes() steps
+    // it on, so the order here is the order they come round in. The flower
+    // leads because it is the one that has to read instantly and because
+    // leaving a bubble puts the set back to its cover.
+    //
+    // All three are paper at 0.904, 0.930 and 0.852 against the 0.15 the
+    // teaser asks, so whichever is showing, this stays among the likeliest
+    // to be picked for the opening run.
+    ["/assets/works/receiptor/receiptor-cover.webp",
+     "/assets/works/receiptor/receiptor-memories.webp",
+     "/assets/works/receiptor/receiptor-confetti.webp"],
     // Compositions, the motion studies, back from the earlier site. Its
     // assets there were four clips and nothing still, so these three are
     // frames pulled out of them to sit beside the cover that already
