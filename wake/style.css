@@ -337,3 +337,17 @@ html[data-swap=light]::view-transition-old(root){
 html { overscroll-behavior: none; }
 body { overscroll-behavior: none; }
 body { touch-action: none; }
+
+/* The avatar wears the dark theme on every page. On a light ground the
+   portrait was drawn in dark ink with nothing behind it, and twenty-two
+   pixels of thin dark strokes on near-white read as a smudge -- the orb
+   stopped being an object and became a stain. Dark, it is a solid little
+   sphere, which is what it is meant to be and what the favicon already
+   shows in the tab. So the pair below does not follow the theme: it IS
+   the dark theme's ink and ground, kept here beside the tokens they are
+   copied from rather than buried in the canvas code. Setting color on
+   the host is all the strokes need -- the avatar reads its ink from
+   getComputedStyle -- and the ground is painted as a disc so it lands on
+   the orb rather than on the 34px box the canvas lives in. */
+.wake-avatar { --avatar-ink: #f4f2ee; --avatar-ground: #141515;
+               color: var(--avatar-ink); }

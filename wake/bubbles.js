@@ -1205,6 +1205,10 @@
   // switched: a sphere that stops dead has been paused, one that settles
   // has been attended to.
   let hoverOn  = false;
+  // When the wheel last moved the field, and when the pointer last moved
+  // itself. Which of the two is more recent is the whole question below.
+  let scrollAt = 0, pointAt = 0, lastHx = NaN, lastHy = NaN;
+  const SCROLL_MUTE = 250;   // ms of wheel-quiet before hover comes back
   let spinRate = 1;
   const SPIN_SETTLE = 0.45;   // seconds to come to rest, and to pick up again
   let orbU      = [];   // one entry per picture: its place on the sphere
@@ -3203,8 +3207,30 @@
       // going. There is nothing to point at during a transition -- you
       // are pointing at a patch of screen things happen to be crossing.
       const flight = globeT !== 0 && globeT !== 1;
+      // The same thing again, about the spin rather than the morph.
+      //
+      // A hover is the pointer arriving at a thing. Scrolling the globe
+      // makes the things arrive at the POINTER instead, and with a hand
+      // resting still on a trackpad every orb that crossed under it opened
+      // and shut as it went by -- measured on the live page at forty-four
+      // times the closed area, once per orb. That is the jumping you get
+      // when you spin the globe and do not move your hand, and it is not
+      // a hover by any reading: nobody pointed at anything.
+      //
+      // It is not a lockout. The pointer only loses while IT is the thing
+      // standing still, so moving it a pixel puts pointAt past scrollAt
+      // and hover is back the same frame; and a quarter second after the
+      // last wheel event the field has settled, so whatever is under the
+      // pointer may open on its own. The fling on a phone keeps calling
+      // scrolled() while it glides, which is right -- the orbs are still
+      // sliding past under the thumb.
+      if (state.inside && (state.hx !== lastHx || state.hy !== lastHy)) {
+        lastHx = state.hx; lastHy = state.hy; pointAt = performance.now();
+      }
+      const swept = scrollAt > pointAt
+                 && performance.now() - scrollAt < SCROLL_MUTE;
       let over = -1;
-      if (state.inside && !flight) {
+      if (state.inside && !flight && !swept) {
         const gt = globeT > 0.002 ? globeT * globeT * (3 - globeT * 2) : 0;
         // Exact, not a threshold: hover only runs when the field has
         // arrived, and arriving lands globeT on 0 or 1 and nothing else.
@@ -4173,6 +4199,7 @@
   // direction from it.
   function scrolled(dy) {
     if (!dy) return;
+    scrollAt = performance.now();
     wheelPx = Math.max(0, wheelPx + dy);
     // Turning around starts the count over, so a long scroll down never
     // has to be unwound before scrolling up registers.
@@ -4358,6 +4385,15 @@
       catch (e) { return '#888'; }
     };
 
+    // The disc the portrait sits on. Both colours come off the host in CSS
+    // so the palette stays in one file; see the note beside them there.
+    const ground = () => {
+      try {
+        const v = getComputedStyle(host).getPropertyValue('--avatar-ground');
+        return (v && v.trim()) || '#141515';
+      } catch (e) { return '#141515'; }
+    };
+
     // Drawn in the page's own ink, always. The orb is the portrait reduced
     // to where the strokes thicken and thin, and that is the whole of what
     // it shows -- the beam is light laid over it, not a picture under it.
@@ -4385,6 +4421,16 @@
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, AV_BOX, AV_BOX);
       if (!face) return;
+      // The ground first, as a disc rather than a square: the canvas is
+      // 34px so the wave has somewhere to travel, and the orb is 22 of
+      // them in the middle of it.
+      const c0 = AV_BOX / 2;
+      g.save();
+      g.beginPath();
+      g.arc(c0, c0, AV_DOT, 0, Math.PI * 2);
+      g.fillStyle = ground();
+      g.fill();
+      g.restore();
       draw(face, t, 1);
       // The same beam the bubbles get, around the same kind of disc. It is
       // the one thing in the corner that is not a smaller copy of the field
