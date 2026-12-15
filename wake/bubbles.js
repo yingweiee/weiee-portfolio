@@ -1208,6 +1208,14 @@
   // When the wheel last moved the field, and when the pointer last moved
   // itself. Which of the two is more recent is the whole question below.
   let scrollAt = 0, pointAt = 0, lastHx = NaN, lastHy = NaN;
+  // And a count of wheel events, so the test below does not rest on the
+  // clock alone. A frame longer than SCROLL_MUTE would otherwise let the
+  // mute lapse between two wheel events and pop one bubble open; a page
+  // throttled to one frame a second did exactly that. Nobody is watching
+  // a page at one frame a second, but a stalled frame on a real one is
+  // the same shape of thing, and counting is cheaper than trusting the
+  // frame rate.
+  let scrollSeq = 0, lastScrollSeq = -1;
   const SCROLL_MUTE = 250;   // ms of wheel-quiet before hover comes back
   let spinRate = 1;
   const SPIN_SETTLE = 0.45;   // seconds to come to rest, and to pick up again
@@ -3227,8 +3235,12 @@
       if (state.inside && (state.hx !== lastHx || state.hy !== lastHy)) {
         lastHx = state.hx; lastHy = state.hy; pointAt = performance.now();
       }
+      // Wheel events since the last frame, however long that frame was,
+      // or the quarter second of quiet after the last one.
+      const turning = scrollSeq !== lastScrollSeq;
+      lastScrollSeq = scrollSeq;
       const swept = scrollAt > pointAt
-                 && performance.now() - scrollAt < SCROLL_MUTE;
+                 && (turning || performance.now() - scrollAt < SCROLL_MUTE);
       let over = -1;
       if (state.inside && !flight && !swept) {
         const gt = globeT > 0.002 ? globeT * globeT * (3 - globeT * 2) : 0;
@@ -4200,6 +4212,7 @@
   function scrolled(dy) {
     if (!dy) return;
     scrollAt = performance.now();
+    scrollSeq++;
     wheelPx = Math.max(0, wheelPx + dy);
     // Turning around starts the count over, so a long scroll down never
     // has to be unwound before scrolling up registers.
