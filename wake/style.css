@@ -351,3 +351,18 @@ body { touch-action: none; }
    the orb rather than on the 34px box the canvas lives in. */
 .wake-avatar { --avatar-ink: #f4f2ee; --avatar-ground: #141515;
                color: var(--avatar-ink); }
+
+/* And the bounce itself, which the rules above do not reach on an iPhone.
+   overscroll-behavior governs scroll CONTAINERS; the elastic drag of the
+   document is the viewport's own, and Safari does not let that property
+   speak to it. So the page kept rubberbanding on a phone while the same
+   build inside the artifact's iframe did not -- not because the artifact
+   was fixed, but because a framed document does not own a viewport to
+   bounce. Nothing in the source differed; I compared them.
+   The only thing that ends it is leaving the document nothing to drag: a
+   fixed body is out of the flow, so the viewport has no overflow in any
+   direction and no bounce to give. inset rather than height:100% while we
+   are here, since a fixed box tracks the visual viewport as the URL bar
+   comes and goes, which 100% of the document does not.
+   On the class, not on body, because _ref/work.html shares this file. */
+body.wake-stage { position: fixed; inset: 0; overflow: hidden; }
