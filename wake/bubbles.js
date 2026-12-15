@@ -2631,7 +2631,7 @@
   const BEAM_RIM   = 1.5;  // the hairline
   const BEAM_BLOOM = 1.5;  // the hairline again, blurred
   const BEAM_EDGE  = 0.4;  // the white lit edge under all of it
-  const BEAM_OP    = 1;    // and how much of the finished thing shows
+  const BEAM_OP    = 0.7;  // and how much of the finished thing shows
   // Which side of the rim the light falls on, how far it reaches on that
   // side, and how little of it crosses to the other. reach is measured on
   // the lit side whichever side that is, so the two dials simply swap roles

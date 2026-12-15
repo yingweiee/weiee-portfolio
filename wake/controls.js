@@ -239,9 +239,13 @@
     // at the values here wash and rim already come out past 1 and are cut
     // back to it, so turning strength down changes nothing at all until it
     // drops under about 0.67. This one scales the result after the clamp,
-    // so it is the one that dims the beam rather than remixing it: 1 is
-    // exactly what it looks like now, and it fades evenly to nothing.
-    opacity:   1,
+    // so it is the one that dims the beam rather than remixing it, and it
+    // fades evenly to nothing.
+    //
+    // 0.7 rather than the 1 it arrived at: at full the rim is the loudest
+    // thing on a page whose whole manner is quiet, and the beam reads as a
+    // light the bubble is wearing rather than one catching its edge.
+    opacity:   0.7,
     // Which side of the rim the light falls on. inside is the original's own
     // arrangement and the one this ships with; outside throws the same glow
     // onto the page around the bubble instead, which is easier to see but
