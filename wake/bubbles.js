@@ -2619,7 +2619,8 @@
     if (a <= 0.01) return;
     const g0 = gl();
     const size = g0.logoSize === undefined ? LOGO_SIZE : g0.logoSize;
-    const sc = SOLO_MARK_SCALE[pic] || 1;
+    const fix = SOLO_MARK_FIX[pic] || null;
+    const sc = (fix && fix.k) || 1;
     const m = soloMark(pic, Math.max(1, R * 2 * size * SOLO_MARK_K * sc),
                        themeSkin().ink);
     if (!m) return;
@@ -2628,12 +2629,11 @@
     // Not rounded. The orb is moving a fraction of a pixel a frame, and
     // snapping the mark to whole css pixels on a 2x screen would step it
     // two device pixels at a time while the sphere under it slid.
-    // Balanced on the ink's weight, for the marks that need it; the rest
-    // stay on the middle of their box.
+    // Balanced on the ink's weight where a mark asks for it; the rest
+    // stay on the middle of their box. Then the nudge, if any.
     let dx = 0, dy = 0;
-    if (SOLO_MARK_BALANCE.indexOf(pic) >= 0) {
-      dx = -m.mx * m.w; dy = -m.my * m.h;
-    }
+    if (fix && fix.balance) { dx = -m.mx * m.w; dy = -m.my * m.h; }
+    if (fix && fix.dy) dy += fix.dy * m.h;
     ctx.drawImage(m.c, x - m.w / 2 + dx, y - m.h / 2 + dy, m.w, m.h);
     ctx.globalAlpha = a0;
   }
@@ -3227,23 +3227,32 @@
 
   // Two marks, adjusted one at a time, because the eye caught them.
   //
-  // A mark is placed on the middle of its ink's bounding box, which is
-  // the right default and is not the same as where the mark looks like
-  // it sits. Orchestra Bio is an arch: measured, its weight falls 5.1%
-  // of the box below the box's own middle, so centred it hangs low. The
-  // fix is to balance it on its weight instead -- which is a shift up,
-  // and the measurement says how far, so it is not a guess.
+  //   k        scales this mark alone, on top of SOLO_MARK_K
+  //   balance  places it on its ink's weight rather than on the middle
+  //            of its box, which is a measured correction, not a taste
+  //   dy       a nudge after all that, as a fraction of the mark's own
+  //            height, positive down -- taste, and only taste
   //
-  // Reducto gets the same treatment, though on it the correction is
-  // under half a pixel: traced against its own disc, the mark already
-  // draws dead centre, mark centre and disc centre agreeing to within
-  // 0.01px. It is also drawn 5% smaller than the rest.
+  // Orchestra Bio is an arch and carries its weight 5.1% of the box
+  // below the box's own middle, so placed on the box it hung low. It is
+  // balanced, and that is the whole of it: no nudge on top.
   //
-  // Colosseum and David AI are NOT in here on purpose. They measure 7.4%
-  // and 11.7% high in their boxes, so balancing them would drop them
-  // noticeably, and nothing is wrong with where they sit.
-  const SOLO_MARK_BALANCE = [1, 4];      // Reducto, Orchestra Bio
-  const SOLO_MARK_SCALE = { 1: 0.95 };   // Reducto, a touch smaller
+  // Reducto is the opposite case. It needs no correction -- traced
+  // against its own disc, mark centre and disc centre agreed to 0.01px,
+  // the clip circle and the ground fill with them -- so what it carries
+  // is a judgement: two 5% steps down in size, and a nudge of 4% of its
+  // height downward because that is where it looks right. Written as
+  // taste so it reads as taste, and so the next person does not go
+  // hunting for the measurement that justifies it.
+  //
+  // Colosseum, David AI, Voiceflow and Receiptor are not in here on
+  // purpose. Colosseum and David AI measure 7.4% and 11.7% high in their
+  // boxes, so balancing them would drop them noticeably, and nothing is
+  // wrong with where they sit.
+  const SOLO_MARK_FIX = {
+    1: { k: 0.9025, dy: 0.04 },   // Reducto
+    4: { balance: true }          // Orchestra Bio
+  };
   // The ramp both the fade and the mark ride, so they are one move. Edges,
   // not a lerp: smooth() is a smoothstep, so the mark is fully there by
   // the time open reaches 0.75 and the waves are fully down with it.
