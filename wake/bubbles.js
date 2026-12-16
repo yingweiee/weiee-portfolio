@@ -2532,14 +2532,26 @@
     let d;
     try { d = g.getImageData(0, 0, pw, ph).data; } catch (e) { return null; }
     let x0 = pw, x1 = -1, y0 = ph, y1 = -1;
+    let mass = 0, sx = 0, sy = 0;
     for (let y = 0; y < ph; y++)
-      for (let x = 0; x < pw; x++)
-        if (d[(y * pw + x) * 4 + 3] > 12) {
+      for (let x = 0; x < pw; x++) {
+        const a = d[(y * pw + x) * 4 + 3];
+        if (a > 12) {
           if (x < x0) x0 = x; if (x > x1) x1 = x;
           if (y < y0) y0 = y; if (y > y1) y1 = y;
+          const w = a / 255;
+          mass += w; sx += x * w; sy += y * w;
         }
+      }
     if (x1 < 0) return null;
-    const out = { c: c, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    // Where the ink's weight sits inside that box, as a fraction of it.
+    // Positive means the mark is heavier to the right and lower than the
+    // box's own middle, which is the difference between centring a mark
+    // and balancing it.
+    const out = { c: c, x: x0, y: y0, w: bw, h: bh,
+                  mx: (sx / mass - (x0 + bw / 2)) / bw,
+                  my: (sy / mass - (y0 + bh / 2)) / bh };
     plateCache.set(i, out);
     return out;
   }
@@ -2588,7 +2600,9 @@
     tg.globalCompositeOperation = 'source-in';
     tg.fillStyle = ink;
     tg.fillRect(0, 0, mw, mh);
-    const out = { c: t, w: w, h: h };
+    // mx/my ride along from the plate: where this mark's ink is heavy
+    // inside its own box, which is what balances it when it is placed.
+    const out = { c: t, w: w, h: h, mx: pl.mx, my: pl.my };
     soloCache.set(key, out);
     return out;
   }
@@ -2605,14 +2619,22 @@
     if (a <= 0.01) return;
     const g0 = gl();
     const size = g0.logoSize === undefined ? LOGO_SIZE : g0.logoSize;
-    const m = soloMark(pic, Math.max(1, R * 2 * size * SOLO_MARK_K), themeSkin().ink);
+    const sc = SOLO_MARK_SCALE[pic] || 1;
+    const m = soloMark(pic, Math.max(1, R * 2 * size * SOLO_MARK_K * sc),
+                       themeSkin().ink);
     if (!m) return;
     const a0 = ctx.globalAlpha;
     ctx.globalAlpha = a0 * Math.min(1, a);
     // Not rounded. The orb is moving a fraction of a pixel a frame, and
     // snapping the mark to whole css pixels on a 2x screen would step it
     // two device pixels at a time while the sphere under it slid.
-    ctx.drawImage(m.c, x - m.w / 2, y - m.h / 2, m.w, m.h);
+    // Balanced on the ink's weight, for the marks that need it; the rest
+    // stay on the middle of their box.
+    let dx = 0, dy = 0;
+    if (SOLO_MARK_BALANCE.indexOf(pic) >= 0) {
+      dx = -m.mx * m.w; dy = -m.my * m.h;
+    }
+    ctx.drawImage(m.c, x - m.w / 2 + dx, y - m.h / 2 + dy, m.w, m.h);
     ctx.globalAlpha = a0;
   }
 
@@ -3202,6 +3224,26 @@
   // are built from on the desktop and there is no reason for the phone's
   // taste to reach over there.
   const SOLO_MARK_K = 0.8123;   // three steps: 0.95 x 0.95 x 0.90
+
+  // Two marks, adjusted one at a time, because the eye caught them.
+  //
+  // A mark is placed on the middle of its ink's bounding box, which is
+  // the right default and is not the same as where the mark looks like
+  // it sits. Orchestra Bio is an arch: measured, its weight falls 5.1%
+  // of the box below the box's own middle, so centred it hangs low. The
+  // fix is to balance it on its weight instead -- which is a shift up,
+  // and the measurement says how far, so it is not a guess.
+  //
+  // Reducto gets the same treatment, though on it the correction is
+  // under half a pixel: traced against its own disc, the mark already
+  // draws dead centre, mark centre and disc centre agreeing to within
+  // 0.01px. It is also drawn 5% smaller than the rest.
+  //
+  // Colosseum and David AI are NOT in here on purpose. They measure 7.4%
+  // and 11.7% high in their boxes, so balancing them would drop them
+  // noticeably, and nothing is wrong with where they sit.
+  const SOLO_MARK_BALANCE = [1, 4];      // Reducto, Orchestra Bio
+  const SOLO_MARK_SCALE = { 1: 0.95 };   // Reducto, a touch smaller
   // The ramp both the fade and the mark ride, so they are one move. Edges,
   // not a lerp: smooth() is a smoothstep, so the mark is fully there by
   // the time open reaches 0.75 and the waves are fully down with it.
@@ -4720,7 +4762,8 @@
   // that file is shared with the live site and with _ref/work.html, and
   // nothing there has this class. The whole mode stays in one place.
   let soloEl = null, soloTip = null;
-  let soloNm = null, soloWk = null, soloMk = null, soloPic = -2;
+  let soloNm = null, soloWk = null, soloMk = null, soloGo = null;
+  let soloPic = -2;
   // The canvas tooltip's own recipe, and now the whole of the control: the
   // label IS the link. A separate Open button beside it was saying the same
   // thing twice -- both went to the same place, and the name of the project
@@ -4771,6 +4814,18 @@
       // tooltip makes, so the name stays the subject of the line.
       '.wake-solo-work{color:var(--tip-fg2);overflow:hidden;' +
       'text-overflow:ellipsis}' +
+      // The pill is the link, and on a phone there is no cursor to turn
+      // into a hand over it, so it has to say so. It sits after the work
+      // in the pill's first ink, behind a separator, so the line still
+      // reads name-then-work and this is the thing you do about it. It
+      // never shrinks: if the pill runs out of room the work ellipses,
+      // because a half-written "Vie..." would be worse than a short
+      // category.
+      '.wake-solo-go{color:var(--tip-fg);flex:0 0 auto}' +
+      '.wake-solo-go::before{content:"\\00b7";margin-right:7px;' +
+      'color:var(--tip-fg2)}' +
+      // Nowhere to go, so it does not offer.
+      '.wake-solo.is-flat .wake-solo-go{display:none}' +
       // Nowhere to go: it stops being a link and stops answering a press,
       // rather than looking like one that does nothing.
       '.wake-solo.is-flat .wake-solo-tip{pointer-events:none}' +
@@ -4794,9 +4849,13 @@
       soloNm.className = 'wake-solo-name';
       soloWk = document.createElement('span');
       soloWk.className = 'wake-solo-work';
+      soloGo = document.createElement('span');
+      soloGo.className = 'wake-solo-go';
+      soloGo.textContent = 'View';
       soloTip.appendChild(soloMk);
       soloTip.appendChild(soloNm);
       soloTip.appendChild(soloWk);
+      soloTip.appendChild(soloGo);
       soloEl.appendChild(soloTip);
       document.body.appendChild(soloEl);
     }
