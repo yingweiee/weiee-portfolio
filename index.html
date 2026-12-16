@@ -7,8 +7,11 @@
     <!-- What a search engine reads for the NAME it prints beside the
          result. The title above has said this since 9fee01a, but a title is
          only one of several signals and the weakest to shift a name that is
-         already indexed: "ASCII wake", the title fc254d7 shipped, outlived
-         the rename in Google's results. These state it outright instead.
+         already indexed: the title fc254d7 shipped outlived the rename in
+         Google's results by a long way. These state it outright instead.
+         (The old name is deliberately not written out here. Putting the
+         string back into the homepage, even inside a comment, is the one
+         thing this file should not be doing.)
          Google's own order is structured data, then og:site_name, then the
          homepage title, so the JSON-LD below is the one doing the work and
          the rest agree with it.
