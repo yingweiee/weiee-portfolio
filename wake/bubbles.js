@@ -383,7 +383,7 @@
   // picture half a pitch sideways several times on the way in. That is why
   // the earlier passes at this jittered: not the curve driving them, the
   // screen under them.
-  const ENTER_TIME  = 0.45;   // seconds for the arrival to settle. Every
+  const ENTER_TIME  = 0.62;   // seconds for the arrival to settle. Every
                               //     other number here is a SHARE of this,
                               //     so the whole move keeps its proportions
                               //     when this changes -- only the teaser's
@@ -397,7 +397,7 @@
                               //     multiply and the first third of the
                               //     arrival is an empty screen -- which is
                               //     not restraint, it is a wait
-  const ENTER_BLUR  = 7;      // px the field is out of focus at the start
+  const ENTER_BLUR  = 13;     // px the field is out of focus at the start
   const ENTER_SHARP = 0.72;   // share of the arrival spent coming into focus
   let   entT = 0;             // seconds since the first frame
   const entP = () => (ENTER_TIME > 0 ? Math.min(1, entT / ENTER_TIME) : 1);
@@ -423,12 +423,23 @@
   // dot SMALLER than the dolly has already allowed for, the two together
   // cannot collide either. That is worth having in one sentence: the
   // arrangement this replaced needed its spacing solved numerically.
-  const ENTER_DEPTH = 0.82;   // how far back it starts, as a scale of the
-                              //     whole field. Much under this and the
-                              //     travel reads as a zoom; much over and
-                              //     there is no journey in it at all
-  const ENTER_SEED  = 0.40;   // and the size one dot starts at, within
-                              //     that, as a share of its own
+  const ENTER_DEPTH = 0.62;   // how far back it starts, as a scale of the
+                              //     whole field. This used to say 0.82 and
+                              //     warn that much under it the travel
+                              //     reads as a zoom -- which was right
+                              //     when the field then went on to perform
+                              //     an opening run. With the run gone the
+                              //     arrival is the only move the page has,
+                              //     and it should be worth watching, so it
+                              //     now starts a good way further back and
+                              //     takes the longer journey. Below about
+                              //     0.5 the first frame is a huddle too
+                              //     small to read as the hexagon
+  const ENTER_SEED  = 0.24;   // and the size one dot starts at, within
+                              //     that, as a share of its own. Smaller
+                              //     than it was for the same reason as the
+                              //     depth: more of each dot's growing
+                              //     happens where you can see it
   const ENTER_POP   = 0.30;   // share of the arrival spent handing out the
                               //     dots' starts. The rest of it, below,
                               //     is how long one dot takes -- so a dot
@@ -538,7 +549,10 @@
   // project's other stills because somebody is looking at it; glimpsing
   // every dot would fetch every picture in the place unasked, which is
   // the exact spend the lazy sets exist to avoid.
-  const TEASE_ON   = true;
+  // Off. The run's only remaining effect was the dot dropout, and that is
+  // gone; with nothing left for it to drive, the clock would only hold the
+  // field in a half-second dead zone after the arrival.
+  const TEASE_ON   = false;
   const TEASE_WAIT = 0.06;    // seconds after the field settles before the
                               //     first one. It was 0.22 -- a beat, to
                               //     let the arrival be over before the
@@ -931,87 +945,21 @@
     return out;
   }
   // ---- the opening run ------------------------------------------------------
-  // What the field does on its own before anybody touches it. It used to
-  // flick through the project covers: bubbles opening and closing in turn,
-  // five of them, a portfolio playing itself. Now it puts dots OUT instead --
-  // a scatter of them drops to nothing and comes back, somewhere else each
-  // beat, so the field reads as alive without showing anybody's work before
-  // they have asked to see it. The covers are still there; they are now
-  // something you find rather than something that is played at you.
+  // There isn't one any more, and that is the design.
   //
-  // Nothing is faded, because nothing here can be. Every dot in the field is
-  // one mark in a single path under a single fill, so there is no per-dot
-  // alpha to turn down -- the same constraint the globe's limb fade and the
-  // arrival's waking both run into. A dot at zero opacity is a dot that is
-  // not in the path, and on the way there its strokes thin and its radius
-  // shrinks, which is what the rest of this file already means by fading.
+  // It flicked through the project covers once -- five bubbles opening and
+  // closing in turn, a portfolio playing itself -- and when that was taken
+  // out it was replaced by a scatter of dots dropping to nothing and coming
+  // back, a couple at a time. Quieter, but the same idea wearing a smaller
+  // hat: the field performing for somebody who has not asked it to.
   //
-  // The scatter is a hash of the dot and the beat rather than a stored list.
-  // It wants to be the same every frame within a beat and different on the
-  // next one, which is what a hash gives for free; picking into an array
-  // would be the same answer plus an allocation on every beat.
-  const DROP_AT    = 2;      // dots out at any one beat
-  const DROP_RISE  = 0.055;  // seconds to go out
-  const DROP_FALL  = 0.1;    // and rather slower to come back, so the field
-                             //   reads as settling rather than blinking
-  let   drop     = null;     // per-dot level, 1 is gone
-  let   dropOut  = null;     // and which of them this beat has taken
-  let   dropSlot = -1;
-
-  function dropHash(i, slot) {
-    let h = (i * 374761393 + slot * 668265263) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
-    return (h ^ (h >>> 16)) >>> 0;
-  }
-
-  // Exactly DROP_AT of them, which a probability cannot promise. This ran
-  // on a share of the field at first, and a share is a coin flip per dot:
-  // at four in ten a beat was about as likely to take seven of the nineteen
-  // as three, the overlap from the beat before landed on top of that, and
-  // what should have read as a few dots going out read as the whole field
-  // flickering. Taking the lowest hashes is the same scatter with the count
-  // nailed down -- still no stored list, still the same answer on every
-  // frame of a beat and a different one on the next.
-  function dropPick(n, slot) {
-    if (!dropOut || dropOut.length !== n) dropOut = new Uint8Array(n);
-    dropOut.fill(0);
-    const k = Math.max(0, Math.min(DROP_AT, n));
-    for (let p = 0; p < k; p++) {
-      let best = -1, bestH = 0;
-      for (let i = 0; i < n; i++) {
-        if (dropOut[i]) continue;
-        const h = dropHash(i, slot);
-        if (best < 0 || h < bestH) { best = i; bestH = h; }
-      }
-      if (best >= 0) dropOut[best] = 1;
-    }
-  }
-
-  function dropStep(n, dt) {
-    const on = teasing();
-    if (!on && !drop) return;
-    if (!drop || drop.length !== n) {
-      drop = new Float32Array(n); dropOut = null; dropSlot = -1;
-    }
-    const slot = on ? Math.floor((teaseT - TEASE_WAIT) / TEASE_HOLD) : -1;
-    // Chosen once a beat rather than once a frame: the answer cannot change
-    // within a beat, and a selection is more than a hash lookup.
-    if (slot !== dropSlot) { dropSlot = slot; if (on) dropPick(n, slot); }
-    let live = false;
-    for (let i = 0; i < n; i++) {
-      const want = on && dropOut && dropOut[i];
-      drop[i] += want ? dt / DROP_RISE : -dt / DROP_FALL;
-      if (drop[i] > 1) drop[i] = 1;
-      if (drop[i] < 0) drop[i] = 0;
-      if (drop[i] > 0) live = true;
-    }
-    if (live) moving = true;
-    else if (!on) { drop = null; dropOut = null; }   // nothing out and
-                                     //   nothing running: stop paying
-  }
-
-  const dropAt = (i) => (drop && i >= 0 && i < drop.length) ? drop[i] : 0;
-
+  // So the field now arrives and stops. Everything it has to say about
+  // being alive it says on the way in, which is where a first impression
+  // belongs; after that it waits, and the first thing that moves is the
+  // thing you pointed at. The run's machinery below (teaseList, teaseAt,
+  // TEASE_LIT and the scoring behind them) is left standing but switched
+  // off at TEASE_ON -- turning it back on is one word, and working out
+  // again which covers are bright enough to lead with would not be.
   const TEASE_END = () => TEASE_WAIT + TEASE_RUN * TEASE_HOLD;
   function teasing() {
     if (!TEASE_ON || !teaseGo || entP() < 1) return false;
@@ -2631,7 +2579,7 @@
   const BEAM_RIM   = 1.5;  // the hairline
   const BEAM_BLOOM = 1.5;  // the hairline again, blurred
   const BEAM_EDGE  = 0.4;  // the white lit edge under all of it
-  const BEAM_OP    = 0.7;  // and how much of the finished thing shows
+  const BEAM_OP    = 0.4;  // and how much of the finished thing shows
   // Which side of the rim the light falls on, how far it reaches on that
   // side, and how little of it crosses to the other. reach is measured on
   // the lit side whichever side that is, so the two dials simply swap roles
@@ -3385,11 +3333,6 @@
         teaseT += (state.dt || 0) > ENTER_STALL ? 1 / 60 : dt;
         moving = true;
       }
-      // The run's own work. Outside the run it still has to be called, so
-      // whatever was out when it ended can come back up rather than being
-      // left dark; it frees its array and stops costing anything once the
-      // last dot has returned.
-      dropStep(ringNow ? ringNow.length : 0, dt);
       // What is left of a flick after the finger has gone.
       flingStep(dt);
       // Held at 1 while they run and eased out afterwards, so the swell
@@ -3533,15 +3476,7 @@
       // thing -- a far orb is drawn in hairlines and a near one in solid
       // strokes. This is the orb page's limb fade, by the only means a
       // batched path leaves open.
-      // Out, for the opening run. Not in the path at all once it is gone,
-      // which is the only thing 0% opacity can mean where nineteen dots
-      // are one fill; on the way there the strokes thin and the disc
-      // shrinks, the same two levers the limb fade and the waking use.
-      const dv = dropAt(i);
-      if (dv >= 0.99) return;
-
-      let fade = 1 - dv;
-      if (dv > 0) { r *= 1 - dv * 0.85; if (r < 0.15) return; }
+      let fade = 1;
       if (globeT > 0 && place[i]) {
         x = place[i].x; y = place[i].y; r = place[i].dot;
         fade *= place[i].a;

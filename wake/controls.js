@@ -242,10 +242,12 @@
     // so it is the one that dims the beam rather than remixing it, and it
     // fades evenly to nothing.
     //
-    // 0.7 rather than the 1 it arrived at: at full the rim is the loudest
+    // 0.4 rather than the 1 it arrived at: at full the rim is the loudest
     // thing on a page whose whole manner is quiet, and the beam reads as a
-    // light the bubble is wearing rather than one catching its edge.
-    opacity:   0.7,
+    // light the bubble is wearing rather than one catching its edge. This
+    // is the second step down from that -- at 0.4 the iridescence is a
+    // thing you notice on the edge rather than a thing the edge is doing.
+    opacity:   0.4,
     // Which side of the rim the light falls on. inside is the original's own
     // arrangement and the one this ships with; outside throws the same glow
     // onto the page around the bubble instead, which is easier to see but
