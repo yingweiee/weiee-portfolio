@@ -4,6 +4,32 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>wei-ee's world (•᷄‎ࡇ•᷅ )</title>
+    <!-- What a search engine reads for the NAME it prints beside the
+         result. The title above has said this since 9fee01a, but a title is
+         only one of several signals and the weakest to shift a name that is
+         already indexed: "ASCII wake", the title fc254d7 shipped, outlived
+         the rename in Google's results. These state it outright instead.
+         Google's own order is structured data, then og:site_name, then the
+         homepage title, so the JSON-LD below is the one doing the work and
+         the rest agree with it.
+
+         The NAME drops the kaomoji that the title keeps. That string holds a
+         zero-width left-to-right mark and two combining accents: decoration a
+         browser tab renders and a search result, a share card or a pasted
+         link cannot be relied on to. The title and og:title still carry it,
+         so nothing changes on the page itself. -->
+    <meta name="application-name" content="wei-ee's world">
+    <meta name="description" content="Wei-Ee Ying's portfolio. An interactive field of dots, each one a project you can open.">
+    <link rel="canonical" href="https://www.weieeying.com/">
+    <meta property="og:site_name" content="wei-ee's world">
+    <meta property="og:title" content="wei-ee's world (•᷄‎ࡇ•᷅ )">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://www.weieeying.com/">
+    <meta property="og:description" content="Wei-Ee Ying's portfolio. An interactive field of dots, each one a project you can open.">
+    <meta name="twitter:card" content="summary">
+    <script type="application/ld+json">
+    {"@context": "https://schema.org", "@type": "WebSite", "name": "wei-ee's world", "url": "https://www.weieeying.com/", "author": {"@type": "Person", "name": "Wei-Ee Ying"}}
+    </script>
     <!-- One SVG for both themes. The media query lives INSIDE the file and
          drives currentColor, which is the only way the two modes stay one
          request: media= on the link element is honoured unevenly, and two
