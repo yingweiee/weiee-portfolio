@@ -3001,7 +3001,7 @@
       if (solo()) f = (1 - vary) + (f - (1 - vary)) * SOLO_FLAT;
       orbU.push({ ux: Math.cos(a) * rad, uy: uy, uz: Math.sin(a) * rad, f: f });
     }
-    if (solo()) evenTurns();
+    if (solo()) { evenTurns(); spaceOut(); }
   }
 
   // Solo only: give the seven dots that carry pictures an even share of the
@@ -3038,6 +3038,66 @@
       o.ux = Math.cos(a2) * rad;
       o.uz = Math.sin(a2) * rad;
     });
+  }
+
+  // Evening the seven leaves the other twelve where the spiral put them,
+  // and the spiral is jittered on purpose (the rnd() on its azimuth), so
+  // between a holder moved onto an exact seventh and a neighbour left on
+  // a jittered one you get pairs that sit too close and gaps beside them.
+  // That reads as clumping rather than as a scatter.
+  //
+  // So the twelve settle: each is pushed off whichever orbs are nearest
+  // it, a few times, and put back on the sphere. Nothing is pushed TOWARD
+  // anything, so it never arrives anywhere regular -- it only stops being
+  // crowded. Eight passes at this strength move a dot a few degrees, which
+  // is the difference between a clump and a scatter and nothing like the
+  // difference between a scatter and a lattice.
+  //
+  // The seven are pinned. Their azimuths are what give each project its
+  // equal four seconds at the front, and a settle that moved them would
+  // buy slightly better spacing with a carousel that limps.
+  function spaceOut() {
+    if (!ringNow) return;
+    const n = orbU.length;
+    const pin = [];
+    for (let k = 0; k < n; k++) pin[k] = !!(ringNow[k] && ringNow[k].holds);
+    // Chord distance, not arc: both are monotonic in the angle and this
+    // one needs no trigonometry inside the loop.
+    const REACH = 0.95;   // closer than this and a pair pushes apart
+    const PUSH  = 0.06;   // how far it moves per pass
+    const PASSES = 8;
+    for (let s = 0; s < PASSES; s++) {
+      const mx = new Float64Array(n);
+      const my = new Float64Array(n);
+      const mz = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        if (pin[i]) continue;
+        const a = orbU[i];
+        for (let j = 0; j < n; j++) {
+          if (j === i) continue;
+          const b = orbU[j];
+          const vx = a.ux - b.ux, vy = a.uy - b.uy, vz = a.uz - b.uz;
+          const d = Math.sqrt(vx * vx + vy * vy + vz * vz);
+          if (d < 1e-6 || d >= REACH) continue;
+          // Linear in how far inside REACH the pair is: an inverse square
+          // here makes the near pairs fly apart and the rest sit still,
+          // which is a rearrangement, not a settle.
+          const w = (REACH - d) / REACH;
+          mx[i] += vx / d * w; my[i] += vy / d * w; mz[i] += vz / d * w;
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        if (pin[i]) continue;
+        const o = orbU[i];
+        const x = o.ux + mx[i] * PUSH;
+        const y = o.uy + my[i] * PUSH;
+        const z = o.uz + mz[i] * PUSH;
+        // Back onto the sphere. Everything downstream reads these as a
+        // unit vector -- the depth fade, the limb, the facing test.
+        const L = Math.sqrt(x * x + y * y + z * z) || 1;
+        o.ux = x / L; o.uy = y / L; o.uz = z / L;
+      }
+    }
   }
 
   // Everything positional, once a frame: where each dot is, how big, how
