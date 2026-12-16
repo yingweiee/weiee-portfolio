@@ -4321,6 +4321,16 @@
   const AV_RISE  = 0.16;    // seconds for the beam to come up under the
                             //   pointer, and rather longer to go back out,
   const AV_FALL  = 0.3;     //   so leaving reads as a light fading
+  // How much faster the orb's wave runs than the field's. The corner orb
+  // is 22px against the field's 80-odd, and a wave crossing it covers a
+  // quarter of the distance in the same time -- at the field's rate it
+  // reads as a slow shimmer rather than as water. Nearly four times over
+  // gives the small disc the same sense of travel the big ones have.
+  //
+  // It is a RATE on the wave's own clock, not a multiplier on t, because
+  // t also turns the beam: multiplying the shared clock would spin the
+  // sweep up with it, and the beam's speed is a dial the user set.
+  const AV_WAVE  = 3.8;
 
   function avatar(host) {
     if (!host) return;
@@ -4336,6 +4346,13 @@
     let face = null;          // the portrait's tone grid
     let dpr = 0, hot = false, raf = 0, t0 = 0, last = 0, held = 0;
     let lift = 0;             // how far the beam is up, 0 at rest
+    // The wave's phase, accumulated rather than read off t. Advancing it by
+    // dt * AV_WAVE each frame keeps it continuous: a rate that is applied to
+    // the elapsed time instead would move the whole wave the moment the rate
+    // changed, and freezing between visits would land it somewhere it had
+    // never been. This only ever moves forward, by whatever the last frame
+    // was worth, so it is in the same place when the pointer comes back.
+    let wavT = 0;
 
     const size = () => {
       const d = window.devicePixelRatio || 1;
@@ -4396,7 +4413,7 @@
       g.fillStyle = ground();
       g.fill();
       g.restore();
-      draw(face, t, 1);
+      draw(face, wavT, 1);
       // The same beam the bubbles get, around the same kind of disc. It is
       // the one thing in the corner that is not a smaller copy of the field
       // -- it is the field's own light on the field's own twentieth dot --
@@ -4429,6 +4446,7 @@
       // Up while the pointer is on it, down when it leaves. Both directions
       // run on the clock rather than on a frame count, for the reason the
       // wave does: a frame is not a duration anywhere but on a 60Hz screen.
+      wavT += dt * AV_WAVE;
       lift += (hot ? dt / AV_RISE : -dt / AV_FALL);
       if (lift > 1) lift = 1;
       if (lift < 0) lift = 0;
