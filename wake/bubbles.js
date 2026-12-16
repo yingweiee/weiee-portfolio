@@ -3258,12 +3258,44 @@
     const n = orbU.length;
     const pin = [];
     for (let k = 0; k < n; k++) pin[k] = holding(ringNow[k]);
-    // Chord distance, not arc: both are monotonic in the angle and this
-    // one needs no trigonometry inside the loop.
-    const REACH = 0.95;   // closer than this and a pair pushes apart
-    const PUSH  = 0.06;   // how far it moves per pass
-    const PASSES = 8;
+    //
+    // Two settlings, and only the phone's is new.
+    //
+    // The desktop keeps the short-range push: a pair closer than REACH
+    // moves apart, linearly in how far inside it they are. An inverse
+    // square there makes the near pairs fly apart and leaves the rest
+    // sitting still, which is a rearrangement, not a settle.
+    //
+    // That push is blind to a hole, though. The orbs around a gap are,
+    // by definition, not close to anything, so nothing moves them into
+    // it. On a desktop the field is wide and it hardly shows; on a phone
+    // it is a third of the screen and it shows as a tear -- measured at
+    // a 375 viewport, the largest empty circle ran to a radius of 57
+    // against a field radius of 132, and swung between 34 and 57 as the
+    // globe turned, which is what made it look like a fault rather than
+    // a texture.
+    //
+    // So the phone relaxes against the whole field: every pair pushes,
+    // and an orb with space on one side is carried into it by everything
+    // on the other. The near pairs are what that gets wrong, so the core
+    // is softened -- SOFT bounds the force as the distance goes to zero,
+    // leaving the far field to do the work.
+    //
+    // Chord distance throughout, not arc: both are monotonic in the
+    // angle and this one needs no trigonometry inside the loop.
+    //
+    const wide = solo();
+    const REACH = 0.95;   // desktop: the range of the push
+    const SOFT  = 0.40;   // phone: how hard the core is allowed to get
+    const PASSES = wide ? 44 : 8;
+    const PUSH0  = wide ? 0.038 : 0.06;
     for (let s = 0; s < PASSES; s++) {
+      // The phone's passes anneal, and stop deliberately short. Nineteen
+      // points under a repulsion run to convergence are a solved
+      // polyhedron, and this is meant to look scattered rather than
+      // solved: the early passes close the holes, the late ones barely
+      // move, and it is left before it crystallises.
+      const push = wide ? PUSH0 * (1 - 0.65 * s / (PASSES - 1)) : PUSH0;
       const mx = new Float64Array(n);
       const my = new Float64Array(n);
       const mz = new Float64Array(n);
@@ -3274,21 +3306,25 @@
           if (j === i) continue;
           const b = orbU[j];
           const vx = a.ux - b.ux, vy = a.uy - b.uy, vz = a.uz - b.uz;
-          const d = Math.sqrt(vx * vx + vy * vy + vz * vz);
-          if (d < 1e-6 || d >= REACH) continue;
-          // Linear in how far inside REACH the pair is: an inverse square
-          // here makes the near pairs fly apart and the rest sit still,
-          // which is a rearrangement, not a settle.
-          const w = (REACH - d) / REACH;
+          const d2 = vx * vx + vy * vy + vz * vz;
+          const d = Math.sqrt(d2);
+          if (d < 1e-6) continue;
+          let w;
+          if (wide) {
+            w = 1 / (d2 + SOFT * SOFT);
+          } else {
+            if (d >= REACH) continue;
+            w = (REACH - d) / REACH;
+          }
           mx[i] += vx / d * w; my[i] += vy / d * w; mz[i] += vz / d * w;
         }
       }
       for (let i = 0; i < n; i++) {
         if (pin[i]) continue;
         const o = orbU[i];
-        const x = o.ux + mx[i] * PUSH;
-        const y = o.uy + my[i] * PUSH;
-        const z = o.uz + mz[i] * PUSH;
+        const x = o.ux + mx[i] * push;
+        const y = o.uy + my[i] * push;
+        const z = o.uz + mz[i] * push;
         // Back onto the sphere. Everything downstream reads these as a
         // unit vector -- the depth fade, the limb, the facing test.
         const L = Math.sqrt(x * x + y * y + z * z) || 1;
