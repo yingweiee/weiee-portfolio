@@ -384,6 +384,8 @@
   // picture and short enough that waiting for the next one is no wait. At
   // the 50 the sphere uses otherwise it is seven, and seven is a pause.
   const SOLO_SPIN   = 28;
+  // How much of the orb-size spread survives in solo. See buildOrbs.
+  const SOLO_FLAT   = 0.4;
   const GLOBE_T     = 50;
   const GLOBE_DEPTH = 0.8;
   // A hard terminator rather than a soft one: an orb is at full strength
@@ -1409,7 +1411,9 @@
       shotFor = pic;
       shotT = 0;
       for (let i = 0; i < covers.length; i++) shotIx[i] = 0;
-      if (pic >= 0 && !coverOnly) wakeSet(pic);
+      // Not in solo: the rest of the set is never shown there, and waking
+      // it is a real fetch per still over a phone connection.
+      if (pic >= 0 && !coverOnly && !solo()) wakeSet(pic);
       // The mark comes back, but on the same easing as everything else --
       // snapping back to the logo the instant the pointer leaves undoes
       // the dissolve that just ran.
@@ -1424,6 +1428,16 @@
     // The teaser gets the cover and nothing else: no set woken, no stills
     // cut. At the speed it goes a cut would not read anyway.
     if (coverOnly) return;
+    // Neither does solo, and for a different reason. On the site a bubble
+    // is open for the second your pointer rests on it, so the set has to
+    // get through itself in that time or you never see it. Here one
+    // project holds the front for four seconds, alone on the screen, with
+    // nothing else to look at -- and a picture that keeps replacing itself
+    // is the one restless thing in a piece that is otherwise turning
+    // slowly. So: the cover, held. shotIx stays 0, which is what coverFor
+    // reads, and for most projects that frame is the one with the mark on
+    // it -- the single image that says whose this is.
+    if (solo()) return;
 
     const set = covers[pic];
     if (!set || set.srcs.length < 2) return;
@@ -2977,7 +2991,22 @@
       const a   = k * GOLD + rnd() * 0.25;
       // Biased toward the small end, but only gently — squared, the mean
       // drops to a quarter of the range and the sphere fills with gravel.
-      const f = (1 - vary) + 2 * vary * Math.pow(rnd(), 0.8);
+      let f = (1 - vary) + 2 * vary * Math.pow(rnd(), 0.8);
+      // In solo the spread is pulled down toward its own small end, so the
+      // closed orbs run 0.5 to 0.9 of the share instead of 0.5 to 1.5.
+      //
+      // The variety is what makes the sphere read as a sphere, and this
+      // keeps it -- the orbs are still unequal, just not by so much that
+      // the big ones look opened. That is the whole point here: one orb at
+      // a time is being offered, and a near orb at 1.5 was close enough to
+      // the open one's size to read as a second offer.
+      //
+      // It costs the open bubble nothing. Its radius lands on
+      // d.r * SW * HOVER, which has no f in it -- an open bubble is one
+      // size whichever orb it was, as the comment there explains. So this
+      // lowers the floor the open one stands out against and leaves the
+      // open one where it was.
+      if (solo()) f = (1 - vary) + (f - (1 - vary)) * SOLO_FLAT;
       orbU.push({ ux: Math.cos(a) * rad, uy: uy, uz: Math.sin(a) * rad, f: f });
     }
     if (solo()) evenTurns();
@@ -3082,7 +3111,13 @@
     // fraction on any phone and a narrower screen does not make it worse --
     // but there is nothing left for a change that makes an open orb bigger,
     // and bubbleSize is the dial that would do it.
-    const GLOBE_PHONE = 1.288;
+    //
+    // 1.1592: a tenth off the 1.288 above. The reasoning that set 1.288
+    // still holds -- it was measured against an open orb out at the limb,
+    // and it fit -- so this is not a correction of it but a smaller sphere
+    // asked for on purpose, which gives back the margin that paragraph
+    // said there was none of.
+    const GLOBE_PHONE = 1.1592;
     // What a phone's orbs may grow to when one is opened, as a share of
     // the hoverSize dial. The dial is one number for every screen and it
     // wants to be: an open bubble is a photograph you are looking at, and
