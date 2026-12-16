@@ -21,3 +21,10 @@ orbs-env.html
 # The built workshop page the dev server serves at "/" -- a build artifact,
 # and it carries the env images.
 _ref/
+
+# The two artifact builds. Both are single-file bundles of everything in
+# here -- a few megabytes each, rebuilt from source in one command, and
+# stale the moment the source moves. The page itself is published to an
+# artifact, never served from this repo.
+artifact-index.html
+solo-artifact.html

@@ -330,6 +330,34 @@
   // much that one picture looks picked out. Depth stays at 0.8 and still
   // carries most of the distance.
   const GLOBE_VARY  = 0.5;
+  // ---- solo, the phone artifact --------------------------------------------
+  // One project at a time, carried round to you by the globe, with a button
+  // under it. The field's ordinary manner is a thing you explore: nineteen
+  // dots, and what you get is what you point at. That asks for a pointer
+  // and a lot of screen, and a phone has neither, so this mode turns the
+  // piece into something that presents itself instead -- the sphere turns,
+  // whichever orb is nearest the front is open, and the one under it hands
+  // over to the next as it comes round.
+  //
+  // FALSE HERE, ALWAYS. The live site must never boot into this. The
+  // bundler flips it for that one artifact (tools/bundle.mjs --solo), and
+  // ?solo on a local URL turns it on for a look.
+  const SOLO_ON = false;
+  let soloSaid = null;
+  function solo() {
+    if (soloSaid === null) {
+      let asked = false;
+      try { asked = /[?&]solo\b/.test(location.search); } catch (e) {}
+      soloSaid = SOLO_ON || asked;
+    }
+    return soloSaid;
+  }
+  // A revolution takes this instead of GLOBE_T. Seven orbs share it, so the
+  // figure that matters is the quotient: 28 gives each project about four
+  // seconds at the front, which is long enough to read a name and look at a
+  // picture and short enough that waiting for the next one is no wait. At
+  // the 50 the sphere uses otherwise it is seven, and seven is a pause.
+  const SOLO_SPIN   = 28;
   const GLOBE_T     = 50;
   const GLOBE_DEPTH = 0.8;
   // A hard terminator rather than a soft one: an orb is at full strength
@@ -1146,7 +1174,8 @@
   //
   // It is NOT the number that drives the spin: that one keeps the running
   // total, so scrolling on past the globe still turns it.
-  let morphTo = 0;
+  // Solo opens on the globe rather than travelling to it.
+  let morphTo = solo() ? 1 : 0;
   // ...and how far the current push has got toward asking for the other
   // one. Direction is what you mean by "back", so a reversal starts the
   // count again and the total is never consulted: scroll up anywhere, from
@@ -1317,6 +1346,22 @@
   // as long as a bubble is open for.
   const SHOT_MS = 100;        // ms a still is held, when no panel says
   const shotIx  = [];         // which still each project is on
+  const shotPrv = [];         // and the one it is dissolving out of
+  const shotMix = [];         // 0 at the cut, 1 once the new one is all there
+  // Solo's own pair, and they are not a tuning of the numbers above so much
+  // as a different idea about what the stills are for. On the site a bubble
+  // is open for a second while you point at it, and the set has to get
+  // through itself in that time, so it flicks. Here one project holds the
+  // front for four seconds with nothing else asking to be looked at, and a
+  // flick becomes a flicker -- the one restless thing on a screen that is
+  // otherwise turning slowly.
+  //
+  // So: a still is held, then dissolved rather than cut. 1.5s a still over
+  // a 4s turn is two or three of them, each with time to be seen, and the
+  // 0.7s crossing is long enough that the eye reads it as one picture
+  // becoming another rather than as a change of frame.
+  const SOLO_SHOT = 1.5;      // seconds a still is held, cut to cut
+  const SOLO_FADE = 0.7;      //     and how long the crossing itself takes
   let   shotFor = -1;         // the project being flicked through, or -1
   let   shotT   = 0;          // seconds since the last cut
   // The ring numbers its dots 0..n-1 straight through (shape.js), not by
@@ -1353,7 +1398,9 @@
       // again starts where it started last time rather than halfway in.
       shotFor = pic;
       shotT = 0;
-      for (let i = 0; i < covers.length; i++) shotIx[i] = 0;
+      for (let i = 0; i < covers.length; i++) {
+        shotIx[i] = 0; shotPrv[i] = 0; shotMix[i] = 1;
+      }
       if (pic >= 0 && !coverOnly) wakeSet(pic);
       // The mark comes back, but on the same easing as everything else --
       // snapping back to the logo the instant the pointer leaves undoes
@@ -1374,8 +1421,14 @@
     if (!set || set.srcs.length < 2) return;
     shotT += dt;
     const held = gl().flashMs;
-    const step = (held === undefined ? SHOT_MS : held) / 1000;
+    // Taken outright in solo, not as a default: gl() returns the dial's
+    // value wherever the key exists and the glass dial ships flashMs 100,
+    // so a fallback here would never be read -- the same way the orb dial
+    // swallowed the solo spin.
+    const step = solo() ? SOLO_SHOT
+                        : (held === undefined ? SHOT_MS : held) / 1000;
     if (!(step > 0)) return;
+    const pi = picOf(pic);
     while (shotT >= step) {
       shotT -= step;
       const next = (shotOf(pic) + 1) % set.srcs.length;
@@ -1383,7 +1436,16 @@
       // A still that has not decoded yet is not cut to. Holding the one on
       // screen is right where falling back to the cover would be wrong: at
       // this speed that reads as the set stuttering back to the start.
-      if (im && im.complete && im.naturalWidth) shotIx[picOf(pic)] = next;
+      if (im && im.complete && im.naturalWidth) {
+        shotPrv[pi] = shotOf(pic);
+        shotIx[pi] = next;
+        shotMix[pi] = 0;
+      }
+    }
+    // The crossing runs on its own clock rather than on the leftover of the
+    // hold, so changing one does not quietly change the other.
+    if (shotMix[pi] !== undefined && shotMix[pi] < 1) {
+      shotMix[pi] = Math.min(1, shotMix[pi] + dt / SOLO_FADE);
     }
   }
 
@@ -2222,7 +2284,12 @@
   const lensCache = new Map();
   const LENS_BYTES = 24e6;   // what the built discs may hold between them
 
-  function sphereDisc(im, pic, D) {
+  // sIx names which still this disc is OF. It defaults to the one the clock
+  // is on, which is what every caller wanted while there was only ever one
+  // -- but a dissolve asks for the outgoing still as well, and both discs
+  // are the same project at the same size, so without this in the key the
+  // second call would be handed the first one's picture out of the cache.
+  function sphereDisc(im, pic, D, sIx) {
     const g0 = gl();
     // How tightly the channel split hugs the rim. 2 is the r-squared this
     // was fixed at; higher pins it to the very edge, 1 spreads it across
@@ -2232,7 +2299,8 @@
     // Both move pixels rather than tint them, so each belongs in the key:
     // a cached disc built at one of them is the wrong picture, not merely
     // the wrong colour.
-    const key = [g0.covers, pic, shotOf(pic), D, CHROMA, SHADE, CA_P].join('|');
+    const key = [g0.covers, pic, sIx === undefined ? shotOf(pic) : sIx,
+                 D, CHROMA, SHADE, CA_P].join('|');
     const hit = lensCache.get(key);
     if (hit) return hit;
     // Nineteen bubbles each want their own angle, and every angle is a
@@ -2434,7 +2502,33 @@
   // it keeps the bubble the same weight the whole way across.
   function bubbleFaces(im, pic, D) {
     const shot = () => (im ? sphereDisc(im, pic, D) : null);
-    if (gl().bubble !== 'logo') { const f = shot(); return f ? [[f, 1]] : []; }
+    if (gl().bubble !== 'logo') {
+      const f = shot();
+      if (!f) return [];
+      // One still dissolving into the next. Laid out exactly like the
+      // mark-to-stills crossing below and for the same reason: the one
+      // going OUT stays solid and the one coming in rises over it. Fading
+      // both -- the obvious way to write a dissolve -- puts two half-lit
+      // layers over a dark page at the midpoint, and the bubble sags grey
+      // in the middle of every crossing.
+      if (solo()) {
+        const pi = picOf(pic);
+        const mix = shotMix[pi] === undefined ? 1 : shotMix[pi];
+        const prv = shotPrv[pi];
+        if (mix < 0.999 && prv !== undefined && prv !== shotOf(pic)) {
+          const set = covers[pi];
+          const pim = set && set[prv];
+          if (pim && (pim.complete ? pim.naturalWidth : pim.width)) {
+            const pf = sphereDisc(pim, pic, D, prv);
+            // Smoothstepped, so it leaves and arrives at a standstill. A
+            // linear crossing starts and stops abruptly at exactly the two
+            // moments the eye is most likely to be on it.
+            if (pf) return [[pf, 1], [f, mix * mix * (3 - 2 * mix)]];
+          }
+        }
+      }
+      return [[f, 1]];
+    }
     const mark = logoDisc(pic, D);
     const m = picOf(pic) === shotFor ? playMix : 0;
     if (m <= 0.001) return mark ? [[mark, 1]] : [];
@@ -2925,6 +3019,43 @@
       const f = (1 - vary) + 2 * vary * Math.pow(rnd(), 0.8);
       orbU.push({ ux: Math.cos(a) * rad, uy: uy, uz: Math.sin(a) * rad, f: f });
     }
+    if (solo()) evenTurns();
+  }
+
+  // Solo only: give the seven dots that carry pictures an even share of the
+  // turn. Everything else about them is left alone -- latitude, size, and
+  // the order they come round in -- so the sphere still looks like the
+  // scatter it is; only the angle between one project and the next changes.
+  //
+  // The spiral spaces NINETEEN dots evenly, and the seven that hold
+  // pictures are a subset of it, which is not the same thing at all: their
+  // gaps measured 20 degrees at the tightest and 105 at the widest, and on
+  // the clock that was one project getting 1.9 seconds at the front and
+  // another 5.5. For a field you explore that is nothing -- you point at
+  // what you want. For a carousel it is the whole of the experience, and an
+  // even four seconds each is what makes it feel like a rotation rather
+  // than a stutter.
+  //
+  // Their cyclic ORDER is preserved: each keeps its rank among the seven,
+  // so the sequence is the one the sphere already had, evenly paced.
+  function evenTurns() {
+    if (!ringNow) return;
+    const hs = [];
+    for (let k = 0; k < orbU.length && k < ringNow.length; k++) {
+      if (ringNow[k] && ringNow[k].holds) hs.push(k);
+    }
+    if (hs.length < 2) return;
+    const az = {};
+    hs.forEach((k) => { az[k] = Math.atan2(orbU[k].uz, orbU[k].ux); });
+    const order = hs.slice().sort((p1, p2) => az[p1] - az[p2]);
+    const step = 2 * Math.PI / order.length;
+    order.forEach((k, rank) => {
+      const o = orbU[k];
+      const rad = Math.hypot(o.ux, o.uz);
+      const a2 = rank * step;
+      o.ux = Math.cos(a2) * rad;
+      o.uz = Math.sin(a2) * rad;
+    });
   }
 
   // Everything positional, once a frame: where each dot is, how big, how
@@ -3003,6 +3134,15 @@
     // Desktop is untouched -- it opened thirty-two without once reaching
     // the edge -- so this multiplies nothing there.
     const GLOBE_PHONE_OPEN = 0.38;
+    // Except in solo, where that trim is measuring the wrong risk. It was
+    // set against a phone where ANY of nineteen bubbles might be the one
+    // the thumb opened, including the ones out at the limb with half their
+    // width past the edge. Solo only ever opens the orb nearest the front,
+    // and the front of a sphere is its middle -- X is smallest exactly
+    // where Z is largest -- so the bubble is always near the centre line
+    // and has the width to spare. It is also the only thing on the screen
+    // worth looking at, and 0.38 of a phone globe is a thumbnail.
+    const SOLO_OPEN = 0.82;
     const gBoost = (function () {
       try {
         const S = window.ASCIIShape;
@@ -3025,7 +3165,16 @@
     if (spinRate < hold)      spinRate = Math.min(hold, spinRate + dsp);
     else if (spinRate > hold) spinRate = Math.max(hold, spinRate - dsp);
     if (globeT > 0)
-      globeSpin += (2 * Math.PI / gv('spinSecs', GLOBE_T)) * dt * spinRate;
+      // Solo takes SOLO_SPIN outright rather than as a default under gv().
+      // gv() returns the dial's value whenever the key exists, and the orb
+      // dial ships spinSecs: 50 -- so passing SOLO_SPIN as the fallback
+      // set it to a number nothing would ever read, and the carousel ran
+      // at the sphere's contemplative fifty seconds. Measured: in thirty
+      // seconds two of the seven projects had not finished turning to
+      // face the front even once. This is a fixed presentation, so the
+      // dial is not its business.
+      globeSpin += (2 * Math.PI / (solo() ? SOLO_SPIN : gv('spinSecs', GLOBE_T)))
+                 * dt * spinRate;
     const A  = globeSpin + scroll * gv('scrollSpin', SPIN_PER_PX)
              + gv('enterTurn', ENTER_TURN) * (1 - t);
     const ca = Math.cos(A), sa = Math.sin(A);
@@ -3038,7 +3187,7 @@
     const LIMB     = gv('limb',     GLOBE_LIMB);
     const BACK     = gv('backFade', GLOBE_BACK);
     const HOVER    = gv('hoverSize', GLOBE_HOVER)
-                   * (phone > 1 ? GLOBE_PHONE_OPEN : 1);
+                   * (phone > 1 ? (solo() ? SOLO_OPEN : GLOBE_PHONE_OPEN) : 1);
     const LIFT     = gv('hoverLift', GLOBE_LIFT);
 
     for (let k = 0; k < n; k++) {
@@ -3058,12 +3207,20 @@
         // for the glass stack to build its gradients on.
         place[k] = { x: d.x, y: d.y,
                      r: bubbleR(d.r, shown[k], SW) * (1 - t),
-                     dot: d.r * (1 - t), a: 1, z: -2 };
+                     dot: d.r * (1 - t), a: 1, z: -2, fz: -2 };
         continue;
       }
       const o = orbU[orbOf[k]];
       const X =  o.ux * ca + o.uz * sa;
       const Z = -o.ux * sa + o.uz * ca;
+      // Z says how near the glass an orb is; fz says how squarely it is
+      // FACING, with its latitude divided out. The two are the same thing
+      // on the equator and nothing like it near the poles, where the whole
+      // circle an orb travels is small: such an orb is never the nearest
+      // thing to the glass, however far round it has come, because an
+      // equatorial one is always nearer. Solo picks on fz for exactly that
+      // reason -- see the loop that reads it. Nothing else uses it.
+      const rad = Math.hypot(o.ux, o.uz);
       const gx = W / 2 + X * Rs;
       const gy = H / 2 + o.uy * Rs;
       const depth = 1 - DEPTH + DEPTH * (Z + 1) / 2;
@@ -3104,7 +3261,8 @@
         r: r0 + (gr - r0) * t,
         dot: d.r + (ob - d.r) * t,
         a: 1 + (face - 1) * t,
-        z: Z
+        z: Z,
+        fz: rad > 1e-4 ? Z / rad : -2
       };
     }
   }
@@ -3207,7 +3365,33 @@
       const swept = scrollAt > pointAt
                  && (turning || performance.now() - scrollAt < SCROLL_MUTE);
       let over = -1;
-      if (state.inside && !flight && !swept) {
+      // Solo chooses for you, and it chooses by depth: the orb with the
+      // largest Z is the one nearest the glass, and that is the one open.
+      // Because Z changes continuously as the sphere turns, the choice
+      // changes exactly when one orb overtakes another at the front, and
+      // the handoff below -- a close at SHOW_SWAP against an open at
+      // SHOW_IN -- is the same one the pointer gets moving between dots.
+      // Nothing here is a timer: the globe's rotation IS the clock, so
+      // slowing the spin slows the carousel and they cannot drift apart.
+      if (solo()) {
+        if (globeT > 0.5) {
+          let front = -2;
+          for (let k = 0; k < ringNow.length; k++) {
+            const p = place[k];
+            if (!p || orbOf[k] < 0 || !ringNow[k].holds) continue;
+            // fz, not z. Picking the orb NEAREST the glass sounds like the
+            // same thing and is not: the orbs sit on a sunflower spiral
+            // over every latitude, and one near a pole travels a small
+            // circle whose furthest point forward is still behind an
+            // equatorial orb's. Measured over a full revolution, choosing
+            // on z showed five of the seven projects and gave one of them
+            // eleven seconds while the others had three. Dividing the
+            // latitude out asks which orb has turned to face you, which
+            // every orb does, once a revolution, in azimuth order.
+            if (p.fz > front) { front = p.fz; over = k; }
+          }
+        }
+      } else if (state.inside && !flight && !swept) {
         const gt = globeT > 0.002 ? globeT * globeT * (3 - globeT * 2) : 0;
         // Exact, not a threshold: hover only runs when the field has
         // arrived, and arriving lands globeT on 0 or 1 and nothing else.
@@ -3241,7 +3425,14 @@
       // would be a strobe rather than a reading of any of them.
       // "See all" is not a hover: everything is open, nothing has been
       // singled out, and the globe should go on turning.
-      hoverOn = over >= 0 && !seeAll;
+      // Not in solo. hoverOn is what hoverPause reads to slow the sphere
+      // while somebody is looking at a dot, and in solo something is
+      // ALWAYS open -- so left alone it would brake on the first orb and
+      // never let go, and the carousel would stop before it started.
+      // Nobody is pointing at anything here; the globe is doing the
+      // choosing, and it should go on turning while it does.
+      hoverOn = !solo() && over >= 0 && !seeAll;
+      if (solo()) soloBar(over >= 0 ? ringNow[over].pic : -1);
       flashes(dt, (over >= 0 && !seeAll) ? ringNow[over].pic : -1, teasing());
       // seeMix before anything reads a radius, since swell() feeds them all.
       if (seeAll) { seeMix = 1; seeT += dt; }
@@ -4062,7 +4253,11 @@
         // the piece is being thrown around rather than read, so there is
         // no one project under the pointer to go to.
         tipWi = (!seeAll && wi >= 0 && bo >= LINK_OPEN) ? wi : -1;
-        if (seeAll || gl().tooltip === 'off') tipA = 0;
+        // Solo says all of this in the button instead, and says it where a
+        // thumb can reach it. Drawn as well, the pill sat under the open
+        // bubble repeating the name the button was already showing, on the
+        // one screen size with no room to repeat anything.
+        if (seeAll || solo() || gl().tooltip === 'off') tipA = 0;
         else if (wi >= 0) label(ctx, NAMES[wi], WORK[wi] || '', wi, bo, keep);
         else tipA = 0;
         if (tipWi !== tipWas) {
@@ -4161,6 +4356,166 @@
   // One place both the wheel and the finger report to, so the two cannot
   // drift apart. The spin keeps the running total; the morph takes only a
   // direction from it.
+  // ---- solo's button ------------------------------------------------------
+  // The piece's own labels are drawn on the canvas, which is right for a
+  // tooltip that follows a pointer and wrong for the one thing on a phone
+  // that has to be TAPPED. A target you can hit needs to be an element: it
+  // wants the tap area, the focus ring and the open-in-new-tab that an <a>
+  // has already, and none of those can be painted on.
+  //
+  // Its stylesheet is injected rather than added to wake/style.css, because
+  // that file is shared with the live site and with _ref/work.html, and
+  // nothing there has this class. The whole mode stays in one place.
+  let soloEl = null, soloTip = null, soloGo = null;
+  let soloNm = null, soloWk = null, soloMk = null, soloPic = -2;
+  // Two things side by side, not one pill with a word on the end: the label
+  // and the control are different offers and should look like it. The label
+  // is the canvas tooltip's own recipe -- 13px type at weight 500, 10 and 6
+  // of padding, an 8px corner, a 13px mark, 7px between each piece, and the
+  // four custom properties themeSkin() resolves through, so the two follow
+  // the theme together. The button is cut from the same material at the
+  // same height, which is what lets them sit beside each other as a pair
+  // rather than as a thing and another thing.
+  //
+  // Both are links to the same place. Having the name do nothing while the
+  // word next to it does something is a distinction nobody asked for, and
+  // on a phone the label is the larger target of the two.
+  function soloSkin() {
+    if (document.getElementById('wake-solo-css')) return;
+    const st = document.createElement('style');
+    st.id = 'wake-solo-css';
+    st.textContent =
+      // The row. The gap is 8 -- one more than the 7 inside the pill, so
+      // the join between the two reads as wider than the joins within
+      // either, which is the whole of what keeps them two objects.
+      '.wake-solo{position:fixed;z-index:5;left:50%;bottom:88px;' +
+      'transform:translateX(-50%) translateY(6px);' +
+      'display:inline-flex;align-items:stretch;gap:8px;' +
+      'max-width:calc(100vw - 24px);' +
+      'opacity:0;pointer-events:none;' +
+      'transition:opacity .28s ease,transform .28s ease}' +
+      '.wake-solo.is-up{opacity:1;transform:translateX(-50%) translateY(0);' +
+      'pointer-events:auto}' +
+      // Shared material: ground, hairline, corner, type.
+      '.wake-solo-tip,.wake-solo-go{display:inline-flex;align-items:center;' +
+      'box-sizing:border-box;min-height:30px;' +
+      'border-radius:8px;background:var(--tip-bg);color:var(--tip-fg);' +
+      'border:1px solid var(--tip-edge);' +
+      'box-shadow:0 2px 10px var(--tip-shadow);' +
+      'font:500 13px system-ui,-apple-system,"SF Pro Text",' +
+      '"Helvetica Neue",sans-serif;' +
+      'text-decoration:none;white-space:nowrap;' +
+      '-webkit-tap-highlight-color:transparent;' +
+      'position:relative;transition:transform .12s ease}' +
+      '.wake-solo-tip{gap:7px;padding:6px 10px;min-width:0}' +
+      // The lit key of the theme toggle, which is what was asked for and is
+      // the right borrow: that chip is already this site's way of saying
+      // "this one, and you can press it".
+      //
+      // It is not a colour but a COMPOSITE -- --tip-chip laid over
+      // --tip-bg, with --tip-fg on top -- so it is built the same way here
+      // rather than guessed at. The tint goes on as a background-image over
+      // the background-color the shared rule already set, which is exactly
+      // how the toggle stacks it, and it keeps working in both themes
+      // without naming a single literal colour.
+      //
+      // What that buys over the inversion it replaces: the button no longer
+      // shouts. It is a step up from the label, not the opposite of it, and
+      // the pair now reads as one object with an active end.
+      //
+      // Padding 10, down from 16. With the arrow gone, 16 left the word
+      // swimming -- and the key it is borrowing from is square, with even
+      // air on every side. 10 matches the label's own side padding, so the
+      // two boxes are built to the same measure.
+      '.wake-solo-go{padding:6px 10px;flex:0 0 auto;' +
+      'background-image:linear-gradient(var(--tip-chip),var(--tip-chip))}' +
+      // Neither is tall enough to be a tap target at label size, so the hit
+      // area is grown past each invisibly rather than the boxes fattened
+      // until they stop matching the tooltip.
+      '.wake-solo-tip::after,.wake-solo-go::after{content:"";' +
+      'position:absolute;left:-4px;right:-4px;top:50%;' +
+      'transform:translateY(-50%);height:44px}' +
+      '.wake-solo-tip:active,.wake-solo-go:active{transform:scale(.97)}' +
+      '.wake-solo-mark{width:13px;height:13px;flex:0 0 auto;' +
+      'background:var(--tip-fg);' +
+      '-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;' +
+      '-webkit-mask-position:center;mask-position:center;' +
+      '-webkit-mask-size:contain;mask-size:contain;display:none}' +
+      '.wake-solo-mark.has-mark{display:block}' +
+      '.wake-solo-name{overflow:hidden;text-overflow:ellipsis;min-width:0}' +
+      // What the work was, in the pill's second ink: the same pairing the
+      // tooltip makes, so the name stays the subject of the line.
+      '.wake-solo-work{color:var(--tip-fg2);overflow:hidden;' +
+      'text-overflow:ellipsis}' +
+      // Nowhere to go: the button is not drawn at all rather than drawn
+      // dead, and the label stops being a link.
+      '.wake-solo.is-flat .wake-solo-go{display:none}' +
+      '.wake-solo.is-flat .wake-solo-tip{pointer-events:none}' +
+      '@media (prefers-reduced-motion:reduce){' +
+      '.wake-solo,.wake-solo-tip,.wake-solo-go{transition:none}}';
+    document.head.appendChild(st);
+  }
+  // pic is the project the front orb carries, or -1 for none yet.
+  function soloBar(pic) {
+    if (!soloEl) {
+      soloSkin();
+      soloEl = document.createElement('div');
+      soloEl.className = 'wake-solo';
+
+      soloTip = document.createElement('a');
+      soloTip.className = 'wake-solo-tip';
+      soloTip.target = '_blank';
+      soloTip.rel = 'noopener';
+      soloMk = document.createElement('span');
+      soloMk.className = 'wake-solo-mark';
+      soloNm = document.createElement('span');
+      soloNm.className = 'wake-solo-name';
+      soloWk = document.createElement('span');
+      soloWk.className = 'wake-solo-work';
+      soloTip.appendChild(soloMk);
+      soloTip.appendChild(soloNm);
+      soloTip.appendChild(soloWk);
+
+      soloGo = document.createElement('a');
+      soloGo.className = 'wake-solo-go';
+      soloGo.target = '_blank';
+      soloGo.rel = 'noopener';
+      soloGo.textContent = 'Open';
+
+      soloEl.appendChild(soloTip);
+      soloEl.appendChild(soloGo);
+      document.body.appendChild(soloEl);
+    }
+    if (pic === soloPic) return;
+    soloPic = pic;
+    const has = pic >= 0 && pic < NAMES.length;
+    soloEl.classList.toggle('is-up', has);
+    if (!has) return;
+    const href = LINKS[pic] || '';
+    const src  = LOGO_SRCS[pic] || '';
+    soloNm.textContent = NAMES[pic];
+    soloWk.textContent = WORK[pic] || '';
+    soloMk.classList.toggle('has-mark', !!src);
+    if (src) {
+      soloMk.style.webkitMaskImage = 'url("' + src + '")';
+      soloMk.style.maskImage = 'url("' + src + '")';
+    }
+    soloEl.classList.toggle('is-flat', !href);
+    const said = NAMES[pic] + (WORK[pic] ? ', ' + WORK[pic] : '');
+    if (href) {
+      soloTip.setAttribute('href', href);
+      soloGo.setAttribute('href', href);
+      // Read as one phrase each: the spans are a sentence and a screen
+      // reader should not have to infer that from their order.
+      soloTip.setAttribute('aria-label', 'Open ' + said);
+      soloGo.setAttribute('aria-label', 'Open ' + said);
+    } else {
+      soloTip.removeAttribute('href');
+      soloGo.removeAttribute('href');
+      soloTip.setAttribute('aria-label', said);
+    }
+  }
+
   function scrolled(dy) {
     if (!dy) return;
     scrollAt = performance.now();
@@ -4170,6 +4525,10 @@
     // has to be unwound before scrolling up registers.
     if ((dy > 0) !== (trip >= 0)) trip = 0;
     trip += dy;
+    // In solo the scroll still turns the sphere -- the running total above
+    // is what the angle reads -- but it cannot put the field back into the
+    // hexagon, because in solo there is no hexagon to go back to.
+    if (solo()) return;
     const TRIP = gv('scrollTrip', SCROLL_TRIP);
     if (trip >=  TRIP) { morphTo = 1; trip = 0; }
     if (trip <= -TRIP) { morphTo = 0; trip = 0; }

@@ -61,6 +61,12 @@ const DIALS = process.argv.includes('--dials');
 // .vercelignore — built without --env it falls back to the work covers and
 // is safe to ship, built with it it must not leave this machine.
 const ENV = process.argv.includes('--env');
+// --solo builds the phone piece: the globe turning on its own with one
+// project open at a time and a button under it. It is a different thing
+// from the site rather than a setting of it, so it gets its own file and
+// its own artifact, and the flag is the only way in -- wake/bubbles.js
+// ships SOLO_ON false and the live site must never boot into this.
+const SOLO = process.argv.includes('--solo');
 const read = (p) => readFile(join(ROOT, p), 'utf8');
 
 const MIME = { '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -163,6 +169,15 @@ for (const [tag, src] of tags) {
     for (const [quoted, path] of srcs) {
       js = put(js, quoted, JSON.stringify(await dataURI(path.slice(1))));
       inlined.img++;
+    }
+
+    // The one switch the phone piece turns on. SOLO_ON is false in the
+    // source and must stay that way: the live site shares this file.
+    if (SOLO) {
+      const b4 = js;
+      js = put(js, 'const SOLO_ON = false;',
+        'const SOLO_ON = true;    // bundled with --solo: the phone piece');
+      if (js === b4) throw new Error('could not turn solo on');
     }
   }
 
