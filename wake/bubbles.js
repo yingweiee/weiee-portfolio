@@ -2500,31 +2500,37 @@
   // The mark alone, flooded and on transparency, ready to lay over a
   // sphere. Not a disc: the phone's bubble has no ground of its own any
   // more, so what goes over it must be only the mark and the holes in it.
-  // Where a mark's ink actually is inside its own file, as fractions of
-  // the file's box. Measured once per mark and kept, because it is a
-  // property of the file and not of any size we draw it at.
+  // A mark rasterised once, big, with its ink located on that raster.
   //
-  // This exists because "fit the file's box" is not "make them look the
-  // same size". The files come from six different companies and each one
-  // frames its mark differently: colosseum.svg carries so much air that
-  // its glyph covers about two thirds of the box it was being fitted
-  // into, so it drew a third smaller than a mark whose art runs to the
-  // edges -- at the same nominal size. Fitting the INK takes the files'
-  // own framing out of it.
-  const inkBoxCache = new Map();
-  function inkBox(mark, i) {
-    const hit = inkBoxCache.get(i);
+  // Not measured in the file's own coordinates, and this matters. Two of
+  // the six files -- voiceflow.svg and reducto.svg -- carry no width or
+  // height on their <svg>, only a viewBox. An <img> of such a file has no
+  // intrinsic size, so the browser invents one (200x150 and 133x150 here,
+  // against viewBoxes of 24.45x18.37 and 16x18), and a drawImage source
+  // rectangle expressed in naturalWidth units then does not line up with
+  // where the mark actually lands on the raster. Those two drew at 57%
+  // and 69% of the size they were asked for while the four files that do
+  // declare width and height drew exact -- which is precisely the pair
+  // that looked small.
+  //
+  // So: draw the whole image with no source rectangle, which is the one
+  // form that is unambiguous, and crop from the CANVAS afterwards. Canvas
+  // pixels are canvas pixels. It also means the ink's aspect is measured
+  // rather than taken from a file box the art may not fill.
+  const plateCache = new Map();
+  function markPlate(mark, i) {
+    const hit = plateCache.get(i);
     if (hit) return hit;
-    const P = 128;                       // enough to find an edge, cheap
-    const ar0 = mark.naturalWidth / mark.naturalHeight;
+    const P = 512;             // comfortably above any size we draw at
+    const ar0 = (mark.naturalWidth / mark.naturalHeight) || 1;
     const pw = Math.max(1, Math.round(ar0 >= 1 ? P : P * ar0));
     const ph = Math.max(1, Math.round(ar0 >= 1 ? P / ar0 : P));
-    const q = document.createElement('canvas');
-    q.width = pw; q.height = ph;
-    const qg = q.getContext('2d');
-    qg.drawImage(mark, 0, 0, pw, ph);
+    const c = document.createElement('canvas');
+    c.width = pw; c.height = ph;
+    const g = c.getContext('2d');
+    g.drawImage(mark, 0, 0, pw, ph);
     let d;
-    try { d = qg.getImageData(0, 0, pw, ph).data; } catch (e) { return null; }
+    try { d = g.getImageData(0, 0, pw, ph).data; } catch (e) { return null; }
     let x0 = pw, x1 = -1, y0 = ph, y1 = -1;
     for (let y = 0; y < ph; y++)
       for (let x = 0; x < pw; x++)
@@ -2533,9 +2539,8 @@
           if (y < y0) y0 = y; if (y > y1) y1 = y;
         }
     if (x1 < 0) return null;
-    const out = { x: x0 / pw, y: y0 / ph,
-                  w: (x1 - x0 + 1) / pw, h: (y1 - y0 + 1) / ph };
-    inkBoxCache.set(i, out);
+    const out = { c: c, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    plateCache.set(i, out);
     return out;
   }
 
@@ -2544,11 +2549,10 @@
     const i = ((pic | 0) % n + n) % n;
     const mark = logoMark(i);
     if (!mark || !mark.naturalWidth) return null;
-    const bx = inkBox(mark, i);
-    if (!bx) return null;
-    // The ink's own proportions, which are not the file's.
-    const iw = mark.naturalWidth * bx.w, ih = mark.naturalHeight * bx.h;
-    const ar = iw / ih;
+    const pl = markPlate(mark, i);
+    if (!pl) return null;
+    // The ink's own proportions, measured off the raster.
+    const ar = pl.w / pl.h;
     if (!ar) return null;
     // Sized so every mark covers the same AREA, not so every mark has the
     // same longest side. Long-side fitting is what logoDisc does and it
@@ -2577,10 +2581,7 @@
     const tg = t.getContext('2d');
     // Only the inked part of the file, blown up to fill the whole canvas:
     // the source rect is the ink box in the file's own pixels.
-    tg.drawImage(mark,
-                 bx.x * mark.naturalWidth, bx.y * mark.naturalHeight,
-                 Math.max(1, iw), Math.max(1, ih),
-                 0, 0, mw, mh);
+    tg.drawImage(pl.c, pl.x, pl.y, pl.w, pl.h, 0, 0, mw, mh);
     // The file paints currentColor, which in an <img> resolves to black;
     // keeping only where it painted and flooding that is the only way it
     // takes a colour at all.
@@ -3181,17 +3182,26 @@
   // open bubble is several times its dot.
   const SOLO_SWELL = 0.38;
 
+  // ...and what the OTHER eighteen come down to, so that the one on show
+  // is prominent without growing any further. Prominence is a ratio, and
+  // there are two ways to move it: push the subject up or bring the field
+  // down. The subject is already as big as it should be against a 375px
+  // screen -- any more and it stops being one of the field -- so the move
+  // is downward. 1.38 against 0.75 reads as a sphere a little under twice
+  // its neighbours.
+  const SOLO_SMALL = 0.75;
+
   // What the open sphere keeps of its waves. Enough that the ball is still
   // there behind the mark and still turning, not so much that it competes
   // with it. The eighteen closed ones are untouched -- this is the one
   // being read, and only while it is being read.
-  const SOLO_WAVE  = 0.15;
+  const SOLO_WAVE  = 0.25;
   // The mark's share of the disc on a phone, against the logoSize the
   // desktop uses. A twentieth off. Kept as a factor here rather than by
   // moving LOGO_SIZE, because that number is also what logo-mode bubbles
   // are built from on the desktop and there is no reason for the phone's
   // taste to reach over there.
-  const SOLO_MARK_K = 0.9025;   // two 5% steps: 0.95 x 0.95
+  const SOLO_MARK_K = 0.8123;   // three steps: 0.95 x 0.95 x 0.90
   // The ramp both the fade and the mark ride, so they are one move. Edges,
   // not a lerp: smooth() is a smoothstep, so the mark is fully there by
   // the time open reaches 0.75 and the waves are fully down with it.
@@ -3495,8 +3505,12 @@
       // arrives with the opening rather than snapping on. SOLO_OPEN and
       // the HOVER factor below it stop applying here; they are still what
       // the desktop and the wide-phone field use.
-      const gr = solo() ? ob * (1 + SOLO_SWELL * op2)
-                        : ob + (d.r * SW * HOVER - ob) * op2;
+      // Closed orbs sit at SOLO_SMALL and the open one rises to the full
+      // swell, on op2, so an orb coming round grows into the front and
+      // the one leaving settles back without either of them stepping.
+      const gr = solo()
+        ? ob * (SOLO_SMALL + (1 + SOLO_SWELL - SOLO_SMALL) * op2)
+        : ob + (d.r * SW * HOVER - ob) * op2;
       const kk = Z <= -LIMB ? 0
                : Z >=  LIMB ? 1
                : (Z + LIMB) / (2 * LIMB);
