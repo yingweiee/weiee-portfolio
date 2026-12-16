@@ -339,17 +339,43 @@
   // whichever orb is nearest the front is open, and the one under it hands
   // over to the next as it comes round.
   //
-  // FALSE HERE, ALWAYS. The live site must never boot into this. The
-  // bundler flips it for that one artifact (tools/bundle.mjs --solo), and
-  // ?solo on a local URL turns it on for a look.
+  // On a phone this is now what you get. Not because the field is broken
+  // there -- it works -- but because what it asks of you is the part a
+  // phone cannot give: a pointer to hover with, and enough screen that
+  // nineteen dots are each worth aiming at.
+  //
+  // SOLO_ON stays false even so, because it is not the phone switch. It
+  // forces solo at EVERY size, which is right for the artifact (looked at
+  // on a desktop as often as a phone) and wrong for the site. The bundler
+  // flips this one; the site is decided by the width below.
   const SOLO_ON = false;
+  // The site's own definition of a phone, not a second one: 640 css px is
+  // the breakpoint style.css lays out to and shape.js boosts the ring at
+  // (its RING_PHONE). Read straight off window rather than through the
+  // shape module's phoneBoost(), which answers the same question -- solo()
+  // is asked at module scope, before that module is reachable, and the
+  // answer below is cached for good. A late, confident, wrong answer is
+  // worse than a duplicated constant.
+  const SOLO_PHONE = 640;
   let soloSaid = null;
   function solo() {
     if (soloSaid === null) {
-      let asked = false;
-      try { asked = /[?&]solo\b/.test(location.search); } catch (e) {}
-      soloSaid = SOLO_ON || asked;
+      let asked = false, refused = false;
+      try {
+        const q = location.search;
+        // ?solo=0 and ?nosolo both get you the field back on a phone. The
+        // order matters: ?solo=0 also matches the asking pattern, since
+        // the boundary sits happily before the "=".
+        refused = /[?&](nosolo\b|solo=(0|off|no)\b)/.test(q);
+        asked   = /[?&]solo\b/.test(q);
+      } catch (e) {}
+      const narrow = (window.innerWidth || SOLO_PHONE + 1) <= SOLO_PHONE;
+      soloSaid = refused ? false : (SOLO_ON || asked || narrow);
     }
+    // Deliberately settled once and kept. A viewport can cross 640 mid-visit
+    // -- a rotation, a desktop window dragged narrow -- and swapping the
+    // whole manner of the piece underneath someone is worse than being a
+    // little wrong about their screen. They reload if they want the other.
     return soloSaid;
   }
   // A revolution takes this instead of GLOBE_T. Seven orbs share it, so the
