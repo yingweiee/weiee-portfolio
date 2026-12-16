@@ -385,7 +385,11 @@
   // the 50 the sphere uses otherwise it is seven, and seven is a pause.
   const SOLO_SPIN   = 28;
   // How much of the orb-size spread survives in solo. See buildOrbs.
-  const SOLO_FLAT   = 0.4;
+  // 0.65, up from 0.4. At 0.4 the closed orbs ran 0.5 to 0.9 of the share
+  // and no longer competed with the open one -- but they had stopped being
+  // the same kind of object as it, which is a different fault from the one
+  // it fixed. This keeps the gap and closes some of it: 0.5 to 1.15.
+  const SOLO_FLAT   = 0.65;
   const GLOBE_T     = 50;
   const GLOBE_DEPTH = 0.8;
   // A hard terminator rather than a soft one: an orb is at full strength
@@ -1374,6 +1378,20 @@
   // as long as a bubble is open for.
   const SHOT_MS = 100;        // ms a still is held, when no panel says
   const shotIx  = [];         // which still each project is on
+  const shotPrv = [];         // and the one it is dissolving out of
+  const shotMix = [];         // 0 at the cut, 1 once the new one is all there
+  // Solo's own pair. On the site a bubble is open for the second a pointer
+  // rests on it, so the set has to get through itself in that time and a
+  // cut is the only thing fast enough. Here one project holds the front
+  // for four seconds with nothing else asking to be looked at, and at that
+  // pace a cut is a flinch.
+  //
+  // So: held, then crossed. 1.5s a still over a 4s turn is two or three of
+  // them, each with time to be seen, and 0.7s of crossing is long enough
+  // that it reads as one picture becoming another rather than as a change
+  // of frame.
+  const SOLO_SHOT = 1.5;      // seconds a still is held, cut to cut
+  const SOLO_FADE = 0.7;      //     and how long the crossing itself takes
   let   shotFor = -1;         // the project being flicked through, or -1
   let   shotT   = 0;          // seconds since the last cut
   // The ring numbers its dots 0..n-1 straight through (shape.js), not by
@@ -1410,10 +1428,10 @@
       // again starts where it started last time rather than halfway in.
       shotFor = pic;
       shotT = 0;
-      for (let i = 0; i < covers.length; i++) shotIx[i] = 0;
-      // Not in solo: the rest of the set is never shown there, and waking
-      // it is a real fetch per still over a phone connection.
-      if (pic >= 0 && !coverOnly && !solo()) wakeSet(pic);
+      for (let i = 0; i < covers.length; i++) {
+        shotIx[i] = 0; shotPrv[i] = 0; shotMix[i] = 1;
+      }
+      if (pic >= 0 && !coverOnly) wakeSet(pic);
       // The mark comes back, but on the same easing as everything else --
       // snapping back to the logo the instant the pointer leaves undoes
       // the dissolve that just ran.
@@ -1428,23 +1446,19 @@
     // The teaser gets the cover and nothing else: no set woken, no stills
     // cut. At the speed it goes a cut would not read anyway.
     if (coverOnly) return;
-    // Neither does solo, and for a different reason. On the site a bubble
-    // is open for the second your pointer rests on it, so the set has to
-    // get through itself in that time or you never see it. Here one
-    // project holds the front for four seconds, alone on the screen, with
-    // nothing else to look at -- and a picture that keeps replacing itself
-    // is the one restless thing in a piece that is otherwise turning
-    // slowly. So: the cover, held. shotIx stays 0, which is what coverFor
-    // reads, and for most projects that frame is the one with the mark on
-    // it -- the single image that says whose this is.
-    if (solo()) return;
 
     const set = covers[pic];
     if (!set || set.srcs.length < 2) return;
     shotT += dt;
     const held = gl().flashMs;
-    const step = (held === undefined ? SHOT_MS : held) / 1000;
+    // Taken outright in solo, not as a default: gl() returns the dial's
+    // value wherever the key exists and the glass dial ships flashMs 100,
+    // so a fallback here would never be read -- the same way the orb dial
+    // swallowed the solo spin.
+    const step = solo() ? SOLO_SHOT
+                        : (held === undefined ? SHOT_MS : held) / 1000;
     if (!(step > 0)) return;
+    const pi = picOf(pic);
     while (shotT >= step) {
       shotT -= step;
       const next = (shotOf(pic) + 1) % set.srcs.length;
@@ -1452,7 +1466,16 @@
       // A still that has not decoded yet is not cut to. Holding the one on
       // screen is right where falling back to the cover would be wrong: at
       // this speed that reads as the set stuttering back to the start.
-      if (im && im.complete && im.naturalWidth) shotIx[picOf(pic)] = next;
+      if (im && im.complete && im.naturalWidth) {
+        shotPrv[pi] = shotOf(pic);
+        shotIx[pi] = next;
+        shotMix[pi] = 0;
+      }
+    }
+    // The crossing runs on its own clock rather than on the leftover of the
+    // hold, so changing one does not quietly change the other.
+    if (shotMix[pi] !== undefined && shotMix[pi] < 1) {
+      shotMix[pi] = Math.min(1, shotMix[pi] + dt / SOLO_FADE);
     }
   }
 
@@ -2291,7 +2314,12 @@
   const lensCache = new Map();
   const LENS_BYTES = 24e6;   // what the built discs may hold between them
 
-  function sphereDisc(im, pic, D) {
+  // sIx names which still this disc is OF. It defaults to the one the clock
+  // is on, which is what every caller wanted while there was only ever one
+  // -- but a crossing asks for the outgoing still as well, and both discs
+  // are the same project at the same size, so without this in the key the
+  // second call would be handed the first one's picture out of the cache.
+  function sphereDisc(im, pic, D, sIx) {
     const g0 = gl();
     // How tightly the channel split hugs the rim. 2 is the r-squared this
     // was fixed at; higher pins it to the very edge, 1 spreads it across
@@ -2301,7 +2329,8 @@
     // Both move pixels rather than tint them, so each belongs in the key:
     // a cached disc built at one of them is the wrong picture, not merely
     // the wrong colour.
-    const key = [g0.covers, pic, shotOf(pic), D, CHROMA, SHADE, CA_P].join('|');
+    const key = [g0.covers, pic, sIx === undefined ? shotOf(pic) : sIx,
+                 D, CHROMA, SHADE, CA_P].join('|');
     const hit = lensCache.get(key);
     if (hit) return hit;
     // Nineteen bubbles each want their own angle, and every angle is a
@@ -2503,7 +2532,33 @@
   // it keeps the bubble the same weight the whole way across.
   function bubbleFaces(im, pic, D) {
     const shot = () => (im ? sphereDisc(im, pic, D) : null);
-    if (gl().bubble !== 'logo') { const f = shot(); return f ? [[f, 1]] : []; }
+    if (gl().bubble !== 'logo') {
+      const f = shot();
+      if (!f) return [];
+      // One still crossing into the next. Laid out exactly like the
+      // mark-to-stills crossing below and for the same reason: the one
+      // going OUT stays solid and the one coming in rises over it. Fading
+      // both -- the obvious way to write a dissolve -- puts two half-lit
+      // layers over a dark page at the midpoint, and the bubble sags grey
+      // in the middle of every crossing.
+      if (solo()) {
+        const pi = picOf(pic);
+        const mix = shotMix[pi] === undefined ? 1 : shotMix[pi];
+        const prv = shotPrv[pi];
+        if (mix < 0.999 && prv !== undefined && prv !== shotOf(pic)) {
+          const set = covers[pi];
+          const pim = set && set[prv];
+          if (pim && (pim.complete ? pim.naturalWidth : pim.width)) {
+            const pf = sphereDisc(pim, pic, D, prv);
+            // Smoothstepped, so it leaves and arrives at a standstill. A
+            // linear crossing starts and stops abruptly at exactly the two
+            // moments the eye is most likely to be on it.
+            if (pf) return [[pf, 1], [f, mix * mix * (3 - 2 * mix)]];
+          }
+        }
+      }
+      return [[f, 1]];
+    }
     const mark = logoDisc(pic, D);
     const m = picOf(pic) === shotFor ? playMix : 0;
     if (m <= 0.001) return mark ? [[mark, 1]] : [];
