@@ -1372,22 +1372,6 @@
   // as long as a bubble is open for.
   const SHOT_MS = 100;        // ms a still is held, when no panel says
   const shotIx  = [];         // which still each project is on
-  const shotPrv = [];         // and the one it is dissolving out of
-  const shotMix = [];         // 0 at the cut, 1 once the new one is all there
-  // Solo's own pair, and they are not a tuning of the numbers above so much
-  // as a different idea about what the stills are for. On the site a bubble
-  // is open for a second while you point at it, and the set has to get
-  // through itself in that time, so it flicks. Here one project holds the
-  // front for four seconds with nothing else asking to be looked at, and a
-  // flick becomes a flicker -- the one restless thing on a screen that is
-  // otherwise turning slowly.
-  //
-  // So: a still is held, then dissolved rather than cut. 1.5s a still over
-  // a 4s turn is two or three of them, each with time to be seen, and the
-  // 0.7s crossing is long enough that the eye reads it as one picture
-  // becoming another rather than as a change of frame.
-  const SOLO_SHOT = 1.5;      // seconds a still is held, cut to cut
-  const SOLO_FADE = 0.7;      //     and how long the crossing itself takes
   let   shotFor = -1;         // the project being flicked through, or -1
   let   shotT   = 0;          // seconds since the last cut
   // The ring numbers its dots 0..n-1 straight through (shape.js), not by
@@ -1424,9 +1408,7 @@
       // again starts where it started last time rather than halfway in.
       shotFor = pic;
       shotT = 0;
-      for (let i = 0; i < covers.length; i++) {
-        shotIx[i] = 0; shotPrv[i] = 0; shotMix[i] = 1;
-      }
+      for (let i = 0; i < covers.length; i++) shotIx[i] = 0;
       if (pic >= 0 && !coverOnly) wakeSet(pic);
       // The mark comes back, but on the same easing as everything else --
       // snapping back to the logo the instant the pointer leaves undoes
@@ -1447,14 +1429,8 @@
     if (!set || set.srcs.length < 2) return;
     shotT += dt;
     const held = gl().flashMs;
-    // Taken outright in solo, not as a default: gl() returns the dial's
-    // value wherever the key exists and the glass dial ships flashMs 100,
-    // so a fallback here would never be read -- the same way the orb dial
-    // swallowed the solo spin.
-    const step = solo() ? SOLO_SHOT
-                        : (held === undefined ? SHOT_MS : held) / 1000;
+    const step = (held === undefined ? SHOT_MS : held) / 1000;
     if (!(step > 0)) return;
-    const pi = picOf(pic);
     while (shotT >= step) {
       shotT -= step;
       const next = (shotOf(pic) + 1) % set.srcs.length;
@@ -1462,16 +1438,7 @@
       // A still that has not decoded yet is not cut to. Holding the one on
       // screen is right where falling back to the cover would be wrong: at
       // this speed that reads as the set stuttering back to the start.
-      if (im && im.complete && im.naturalWidth) {
-        shotPrv[pi] = shotOf(pic);
-        shotIx[pi] = next;
-        shotMix[pi] = 0;
-      }
-    }
-    // The crossing runs on its own clock rather than on the leftover of the
-    // hold, so changing one does not quietly change the other.
-    if (shotMix[pi] !== undefined && shotMix[pi] < 1) {
-      shotMix[pi] = Math.min(1, shotMix[pi] + dt / SOLO_FADE);
+      if (im && im.complete && im.naturalWidth) shotIx[picOf(pic)] = next;
     }
   }
 
@@ -2310,12 +2277,7 @@
   const lensCache = new Map();
   const LENS_BYTES = 24e6;   // what the built discs may hold between them
 
-  // sIx names which still this disc is OF. It defaults to the one the clock
-  // is on, which is what every caller wanted while there was only ever one
-  // -- but a dissolve asks for the outgoing still as well, and both discs
-  // are the same project at the same size, so without this in the key the
-  // second call would be handed the first one's picture out of the cache.
-  function sphereDisc(im, pic, D, sIx) {
+  function sphereDisc(im, pic, D) {
     const g0 = gl();
     // How tightly the channel split hugs the rim. 2 is the r-squared this
     // was fixed at; higher pins it to the very edge, 1 spreads it across
@@ -2325,8 +2287,7 @@
     // Both move pixels rather than tint them, so each belongs in the key:
     // a cached disc built at one of them is the wrong picture, not merely
     // the wrong colour.
-    const key = [g0.covers, pic, sIx === undefined ? shotOf(pic) : sIx,
-                 D, CHROMA, SHADE, CA_P].join('|');
+    const key = [g0.covers, pic, shotOf(pic), D, CHROMA, SHADE, CA_P].join('|');
     const hit = lensCache.get(key);
     if (hit) return hit;
     // Nineteen bubbles each want their own angle, and every angle is a
@@ -2528,33 +2489,7 @@
   // it keeps the bubble the same weight the whole way across.
   function bubbleFaces(im, pic, D) {
     const shot = () => (im ? sphereDisc(im, pic, D) : null);
-    if (gl().bubble !== 'logo') {
-      const f = shot();
-      if (!f) return [];
-      // One still dissolving into the next. Laid out exactly like the
-      // mark-to-stills crossing below and for the same reason: the one
-      // going OUT stays solid and the one coming in rises over it. Fading
-      // both -- the obvious way to write a dissolve -- puts two half-lit
-      // layers over a dark page at the midpoint, and the bubble sags grey
-      // in the middle of every crossing.
-      if (solo()) {
-        const pi = picOf(pic);
-        const mix = shotMix[pi] === undefined ? 1 : shotMix[pi];
-        const prv = shotPrv[pi];
-        if (mix < 0.999 && prv !== undefined && prv !== shotOf(pic)) {
-          const set = covers[pi];
-          const pim = set && set[prv];
-          if (pim && (pim.complete ? pim.naturalWidth : pim.width)) {
-            const pf = sphereDisc(pim, pic, D, prv);
-            // Smoothstepped, so it leaves and arrives at a standstill. A
-            // linear crossing starts and stops abruptly at exactly the two
-            // moments the eye is most likely to be on it.
-            if (pf) return [[pf, 1], [f, mix * mix * (3 - 2 * mix)]];
-          }
-        }
-      }
-      return [[f, 1]];
-    }
+    if (gl().bubble !== 'logo') { const f = shot(); return f ? [[f, 1]] : []; }
     const mark = logoDisc(pic, D);
     const m = picOf(pic) === shotFor ? playMix : 0;
     if (m <= 0.001) return mark ? [[mark, 1]] : [];
@@ -3168,7 +3103,11 @@
     // where Z is largest -- so the bubble is always near the centre line
     // and has the width to spare. It is also the only thing on the screen
     // worth looking at, and 0.38 of a phone globe is a thumbnail.
-    const SOLO_OPEN = 0.82;
+    //
+    // 0.984: a fifth more than the 0.82 this ran at. The room is there --
+    // what follows below measures it rather than trusts it -- and the
+    // bubble is the subject of the whole screen here, not an element on it.
+    const SOLO_OPEN = 0.984;
     const gBoost = (function () {
       try {
         const S = window.ASCIIShape;
@@ -4392,40 +4331,34 @@
   // Its stylesheet is injected rather than added to wake/style.css, because
   // that file is shared with the live site and with _ref/work.html, and
   // nothing there has this class. The whole mode stays in one place.
-  let soloEl = null, soloTip = null, soloGo = null;
+  let soloEl = null, soloTip = null;
   let soloNm = null, soloWk = null, soloMk = null, soloPic = -2;
-  // Two things side by side, not one pill with a word on the end: the label
-  // and the control are different offers and should look like it. The label
-  // is the canvas tooltip's own recipe -- 13px type at weight 500, 10 and 6
-  // of padding, an 8px corner, a 13px mark, 7px between each piece, and the
-  // four custom properties themeSkin() resolves through, so the two follow
-  // the theme together. The button is cut from the same material at the
-  // same height, which is what lets them sit beside each other as a pair
-  // rather than as a thing and another thing.
+  // The canvas tooltip's own recipe, and now the whole of the control: the
+  // label IS the link. A separate Open button beside it was saying the same
+  // thing twice -- both went to the same place, and the name of the project
+  // is the more obvious of the two to reach for. On a phone it was also the
+  // smaller target sitting next to the larger one.
   //
-  // Both are links to the same place. Having the name do nothing while the
-  // word next to it does something is a distinction nobody asked for, and
-  // on a phone the label is the larger target of the two.
+  // 13px type at weight 500, 10 and 6 of padding, an 8px corner, a 13px
+  // mark, 7px between each piece, and the four custom properties
+  // themeSkin() resolves through, so the pill and the canvas tooltip it is
+  // built from follow the theme together.
   function soloSkin() {
     if (document.getElementById('wake-solo-css')) return;
     const st = document.createElement('style');
     st.id = 'wake-solo-css';
     st.textContent =
-      // The row. The gap is 8 -- one more than the 7 inside the pill, so
-      // the join between the two reads as wider than the joins within
-      // either, which is the whole of what keeps them two objects.
       '.wake-solo{position:fixed;z-index:5;left:50%;bottom:88px;' +
       'transform:translateX(-50%) translateY(6px);' +
-      'display:inline-flex;align-items:stretch;gap:8px;' +
-      'max-width:calc(100vw - 24px);' +
+      'display:inline-flex;max-width:calc(100vw - 24px);' +
       'opacity:0;pointer-events:none;' +
       'transition:opacity .28s ease,transform .28s ease}' +
       '.wake-solo.is-up{opacity:1;transform:translateX(-50%) translateY(0);' +
       'pointer-events:auto}' +
-      // Shared material: ground, hairline, corner, type.
-      '.wake-solo-tip,.wake-solo-go{display:inline-flex;align-items:center;' +
-      'box-sizing:border-box;min-height:30px;' +
-      'border-radius:8px;background:var(--tip-bg);color:var(--tip-fg);' +
+      '.wake-solo-tip{display:inline-flex;align-items:center;' +
+      'box-sizing:border-box;min-height:30px;gap:7px;padding:6px 10px;' +
+      'min-width:0;border-radius:8px;' +
+      'background:var(--tip-bg);color:var(--tip-fg);' +
       'border:1px solid var(--tip-edge);' +
       'box-shadow:0 2px 10px var(--tip-shadow);' +
       'font:500 13px system-ui,-apple-system,"SF Pro Text",' +
@@ -4433,35 +4366,12 @@
       'text-decoration:none;white-space:nowrap;' +
       '-webkit-tap-highlight-color:transparent;' +
       'position:relative;transition:transform .12s ease}' +
-      '.wake-solo-tip{gap:7px;padding:6px 10px;min-width:0}' +
-      // The lit key of the theme toggle, which is what was asked for and is
-      // the right borrow: that chip is already this site's way of saying
-      // "this one, and you can press it".
-      //
-      // It is not a colour but a COMPOSITE -- --tip-chip laid over
-      // --tip-bg, with --tip-fg on top -- so it is built the same way here
-      // rather than guessed at. The tint goes on as a background-image over
-      // the background-color the shared rule already set, which is exactly
-      // how the toggle stacks it, and it keeps working in both themes
-      // without naming a single literal colour.
-      //
-      // What that buys over the inversion it replaces: the button no longer
-      // shouts. It is a step up from the label, not the opposite of it, and
-      // the pair now reads as one object with an active end.
-      //
-      // Padding 10, down from 16. With the arrow gone, 16 left the word
-      // swimming -- and the key it is borrowing from is square, with even
-      // air on every side. 10 matches the label's own side padding, so the
-      // two boxes are built to the same measure.
-      '.wake-solo-go{padding:6px 10px;flex:0 0 auto;' +
-      'background-image:linear-gradient(var(--tip-chip),var(--tip-chip))}' +
-      // Neither is tall enough to be a tap target at label size, so the hit
-      // area is grown past each invisibly rather than the boxes fattened
-      // until they stop matching the tooltip.
-      '.wake-solo-tip::after,.wake-solo-go::after{content:"";' +
-      'position:absolute;left:-4px;right:-4px;top:50%;' +
-      'transform:translateY(-50%);height:44px}' +
-      '.wake-solo-tip:active,.wake-solo-go:active{transform:scale(.97)}' +
+      // Not tall enough to be a tap target at label size, so the hit area
+      // is grown past it invisibly rather than the pill fattened until it
+      // stops matching the tooltip it is copied from.
+      '.wake-solo-tip::after{content:"";position:absolute;left:-6px;' +
+      'right:-6px;top:50%;transform:translateY(-50%);height:44px}' +
+      '.wake-solo-tip:active{transform:scale(.97)}' +
       '.wake-solo-mark{width:13px;height:13px;flex:0 0 auto;' +
       'background:var(--tip-fg);' +
       '-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;' +
@@ -4473,12 +4383,11 @@
       // tooltip makes, so the name stays the subject of the line.
       '.wake-solo-work{color:var(--tip-fg2);overflow:hidden;' +
       'text-overflow:ellipsis}' +
-      // Nowhere to go: the button is not drawn at all rather than drawn
-      // dead, and the label stops being a link.
-      '.wake-solo.is-flat .wake-solo-go{display:none}' +
+      // Nowhere to go: it stops being a link and stops answering a press,
+      // rather than looking like one that does nothing.
       '.wake-solo.is-flat .wake-solo-tip{pointer-events:none}' +
       '@media (prefers-reduced-motion:reduce){' +
-      '.wake-solo,.wake-solo-tip,.wake-solo-go{transition:none}}';
+      '.wake-solo,.wake-solo-tip{transition:none}}';
     document.head.appendChild(st);
   }
   // pic is the project the front orb carries, or -1 for none yet.
@@ -4487,7 +4396,6 @@
       soloSkin();
       soloEl = document.createElement('div');
       soloEl.className = 'wake-solo';
-
       soloTip = document.createElement('a');
       soloTip.className = 'wake-solo-tip';
       soloTip.target = '_blank';
@@ -4501,15 +4409,7 @@
       soloTip.appendChild(soloMk);
       soloTip.appendChild(soloNm);
       soloTip.appendChild(soloWk);
-
-      soloGo = document.createElement('a');
-      soloGo.className = 'wake-solo-go';
-      soloGo.target = '_blank';
-      soloGo.rel = 'noopener';
-      soloGo.textContent = 'Open';
-
       soloEl.appendChild(soloTip);
-      soloEl.appendChild(soloGo);
       document.body.appendChild(soloEl);
     }
     if (pic === soloPic) return;
@@ -4530,14 +4430,11 @@
     const said = NAMES[pic] + (WORK[pic] ? ', ' + WORK[pic] : '');
     if (href) {
       soloTip.setAttribute('href', href);
-      soloGo.setAttribute('href', href);
-      // Read as one phrase each: the spans are a sentence and a screen
-      // reader should not have to infer that from their order.
+      // Read as one phrase: the spans are a sentence and a screen reader
+      // should not have to infer that from their order.
       soloTip.setAttribute('aria-label', 'Open ' + said);
-      soloGo.setAttribute('aria-label', 'Open ' + said);
     } else {
       soloTip.removeAttribute('href');
-      soloGo.removeAttribute('href');
       soloTip.setAttribute('aria-label', said);
     }
   }
