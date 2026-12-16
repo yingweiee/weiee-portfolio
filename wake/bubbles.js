@@ -1415,7 +1415,13 @@
       shotFor = pic;
       shotT = 0;
       for (let i = 0; i < covers.length; i++) shotIx[i] = 0;
-      if (pic >= 0 && !coverOnly) wakeSet(pic);
+      // Not on a phone. The extra stills exist to be flicked through
+      // inside an open bubble, and a phone's bubble is a mark on a plain
+      // ground that never shows one. The DOTS still need their cover, but
+      // that is the first of each set and toneGrid asks for it by slot,
+      // not through this; waking the rest fetched about thirty images
+      // nothing would ever draw.
+      if (pic >= 0 && !coverOnly && !solo()) wakeSet(pic);
       // The mark comes back, but on the same easing as everything else --
       // snapping back to the logo the instant the pointer leaves undoes
       // the dissolve that just ran.
@@ -2482,6 +2488,133 @@
     return c;
   }
 
+  // The phone's bubble: the same wave sphere as the eighteen around it,
+  // a little bigger, faded to SOLO_WAVE, on an opaque ground of its own,
+  // wearing the project's mark. No photograph, no tone, no glass, no
+  // beam. What picks it out is the mark and the name under it.
+  //
+  // (This note used to describe a flat disc marked out by a beam. Both
+  // of those are gone; the note was not, until it was caught on the way
+  // into a commit. A comment above a cache is still a comment.)
+  const soloCache = new Map();
+  // The mark alone, flooded and on transparency, ready to lay over a
+  // sphere. Not a disc: the phone's bubble has no ground of its own any
+  // more, so what goes over it must be only the mark and the holes in it.
+  // Where a mark's ink actually is inside its own file, as fractions of
+  // the file's box. Measured once per mark and kept, because it is a
+  // property of the file and not of any size we draw it at.
+  //
+  // This exists because "fit the file's box" is not "make them look the
+  // same size". The files come from six different companies and each one
+  // frames its mark differently: colosseum.svg carries so much air that
+  // its glyph covers about two thirds of the box it was being fitted
+  // into, so it drew a third smaller than a mark whose art runs to the
+  // edges -- at the same nominal size. Fitting the INK takes the files'
+  // own framing out of it.
+  const inkBoxCache = new Map();
+  function inkBox(mark, i) {
+    const hit = inkBoxCache.get(i);
+    if (hit) return hit;
+    const P = 128;                       // enough to find an edge, cheap
+    const ar0 = mark.naturalWidth / mark.naturalHeight;
+    const pw = Math.max(1, Math.round(ar0 >= 1 ? P : P * ar0));
+    const ph = Math.max(1, Math.round(ar0 >= 1 ? P / ar0 : P));
+    const q = document.createElement('canvas');
+    q.width = pw; q.height = ph;
+    const qg = q.getContext('2d');
+    qg.drawImage(mark, 0, 0, pw, ph);
+    let d;
+    try { d = qg.getImageData(0, 0, pw, ph).data; } catch (e) { return null; }
+    let x0 = pw, x1 = -1, y0 = ph, y1 = -1;
+    for (let y = 0; y < ph; y++)
+      for (let x = 0; x < pw; x++)
+        if (d[(y * pw + x) * 4 + 3] > 12) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+    if (x1 < 0) return null;
+    const out = { x: x0 / pw, y: y0 / ph,
+                  w: (x1 - x0 + 1) / pw, h: (y1 - y0 + 1) / ph };
+    inkBoxCache.set(i, out);
+    return out;
+  }
+
+  function soloMark(pic, box, ink) {
+    const n = Math.max(1, covers.length);
+    const i = ((pic | 0) % n + n) % n;
+    const mark = logoMark(i);
+    if (!mark || !mark.naturalWidth) return null;
+    const bx = inkBox(mark, i);
+    if (!bx) return null;
+    // The ink's own proportions, which are not the file's.
+    const iw = mark.naturalWidth * bx.w, ih = mark.naturalHeight * bx.h;
+    const ar = iw / ih;
+    if (!ar) return null;
+    // Sized so every mark covers the same AREA, not so every mark has the
+    // same longest side. Long-side fitting is what logoDisc does and it
+    // is wrong for a set this mixed: orchestra is nearly twice as wide as
+    // it is tall, so matching its width to a square mark's left it with
+    // about half the ink on screen and it read as the small one. Matching
+    // area is what "the same size" means to an eye. Proportions are never
+    // touched -- each mark keeps its own aspect exactly.
+    const k = box / Math.sqrt(ar);
+    const w = k * ar, h = k;                   // css, what it is drawn AT
+    // ...and what it is BURNT at, which is not the same thing. The stage
+    // context is scaled by the device ratio, so a mark rasterised at its
+    // css size and handed to drawImage is blown up by that ratio on the
+    // way to the screen -- a bitmap stretched over twice as many real
+    // pixels, which is the mark going soft while everything drawn as
+    // geometry around it stays sharp. Burn at device size, draw at css.
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const mw = Math.max(1, Math.round(w * dpr));
+    const mh = Math.max(1, Math.round(h * dpr));
+    const key = [i, mw, mh, ink].join('|');
+    const hit = soloCache.get(key);
+    if (hit) return hit;
+    if (soloCache.size > 24) soloCache.clear();
+    const t = document.createElement('canvas');
+    t.width = mw; t.height = mh;
+    const tg = t.getContext('2d');
+    // Only the inked part of the file, blown up to fill the whole canvas:
+    // the source rect is the ink box in the file's own pixels.
+    tg.drawImage(mark,
+                 bx.x * mark.naturalWidth, bx.y * mark.naturalHeight,
+                 Math.max(1, iw), Math.max(1, ih),
+                 0, 0, mw, mh);
+    // The file paints currentColor, which in an <img> resolves to black;
+    // keeping only where it painted and flooding that is the only way it
+    // takes a colour at all.
+    tg.globalCompositeOperation = 'source-in';
+    tg.fillStyle = ink;
+    tg.fillRect(0, 0, mw, mh);
+    const out = { c: t, w: w, h: h };
+    soloCache.set(key, out);
+    return out;
+  }
+
+  // The mark over the sphere, in the page's ink and nothing else. It used
+  // to carry a one-pixel ground skirt, because an ink mark at the weight
+  // of the strokes under it merged straight into them. The skirt was the
+  // wrong fix: it answered a crowded background by outlining the subject,
+  // which is what you do when you cannot touch the background. Here we
+  // can -- the sphere under this one bubble drops to SOLO_WAVE -- and
+  // once it does the mark is the only solid thing in the disc, so an
+  // outline would only be a line nobody asked for.
+  function soloMarkOver(ctx, pic, x, y, R, a) {
+    if (a <= 0.01) return;
+    const g0 = gl();
+    const size = g0.logoSize === undefined ? LOGO_SIZE : g0.logoSize;
+    const m = soloMark(pic, Math.max(1, R * 2 * size * SOLO_MARK_K), themeSkin().ink);
+    if (!m) return;
+    const a0 = ctx.globalAlpha;
+    ctx.globalAlpha = a0 * Math.min(1, a);
+    // Not rounded. The orb is moving a fraction of a pixel a frame, and
+    // snapping the mark to whole css pixels on a 2x screen would step it
+    // two device pixels at a time while the sphere under it slid.
+    ctx.drawImage(m.c, x - m.w / 2, y - m.h / 2, m.w, m.h);
+    ctx.globalAlpha = a0;
+  }
+
   // What a bubble is filled with, whichever mode it is in. Null means there
   // is nothing to draw yet — a cover still decoding — and the caller skips.
   // In logo mode a bubble that has been held long enough is crossing from
@@ -2713,11 +2846,19 @@
     return g2;
   }
 
-  // Is the beam running at all? BEAM_ON is the hard gate and is false in the
-  // source, so the live site never has it. The panel, which only exists on a
-  // local build or with ?dials, overrides that -- otherwise there would be
-  // nothing to tune the dials against.
+  // Is the beam running at all? BEAM_ON is the hard gate, and it is TRUE:
+  // the beam ships. This comment used to say the opposite and went stale
+  // when the flag was turned on, which is the worst way for a note about a
+  // gate to be wrong -- it reads as "the live site cannot have this" beside
+  // a line that gives it to everyone. The panel, which exists only on a
+  // local build or with ?dials, can still turn it off to tune against.
   function beamGo() {
+    // Not on a phone. "Remove beams" was asked of the phone, and this flag
+    // is not the phone's -- turning it off took the beam from the desktop
+    // field and from the avatar as well, which nobody asked for. The gate
+    // belongs here, where solo() can be consulted, rather than in a
+    // constant that every view reads.
+    if (solo()) return false;
     // ASCIIControls.beam() exists in every build, panel or no panel -- the
     // object is declared when controls.js loads and the panel is a separate
     // thing that may never mount. Asking it alone would hand the live site
@@ -2998,7 +3139,13 @@
       // size whichever orb it was, as the comment there explains. So this
       // lowers the floor the open one stands out against and leaves the
       // open one where it was.
-      if (solo()) f = (1 - vary) + (f - (1 - vary)) * SOLO_FLAT;
+      // On a phone they are all one size. The spread is what makes the
+      // sphere read as a sphere when a bubble is going to swell out of it,
+      // and this piece no longer does that -- the open one stays exactly
+      // the size it was, so a spread would only read as some dots being
+      // nearer than others with nothing to pay it off. Flat, and the one
+      // that is open is marked by the beam rather than by its size.
+      if (solo()) f = 1;
       orbU.push({ ux: Math.cos(a) * rad, uy: uy, uz: Math.sin(a) * rad, f: f });
     }
     if (solo()) { evenTurns(); spaceOut(); }
@@ -3020,11 +3167,51 @@
   //
   // Their cyclic ORDER is preserved: each keeps its rank among the seven,
   // so the sequence is the one the sphere already had, evenly paced.
+  // Projects the phone leaves out. Compositions has no mark and no link,
+  // and on the phone a bubble IS its mark on a plain ground -- so it came
+  // round as a blank disc that led nowhere, which reads as a hole in the
+  // set rather than as restraint. It stays in the field as a dot, its
+  // cover still supplying a texture; it just never takes the front.
+  const SOLO_SKIP = [6];
+
+  // How much bigger the open one gets on a phone, as a share of its own
+  // size. 0.38 is the first 20% with a further 15% on top of it, which is
+  // what "bigger by 15%" asks for when it is already a fifth up: 1.2 x
+  // 1.15. Still a lean forward rather than the desktop's swell, where an
+  // open bubble is several times its dot.
+  const SOLO_SWELL = 0.38;
+
+  // What the open sphere keeps of its waves. Enough that the ball is still
+  // there behind the mark and still turning, not so much that it competes
+  // with it. The eighteen closed ones are untouched -- this is the one
+  // being read, and only while it is being read.
+  const SOLO_WAVE  = 0.15;
+  // The mark's share of the disc on a phone, against the logoSize the
+  // desktop uses. A twentieth off. Kept as a factor here rather than by
+  // moving LOGO_SIZE, because that number is also what logo-mode bubbles
+  // are built from on the desktop and there is no reason for the phone's
+  // taste to reach over there.
+  const SOLO_MARK_K = 0.9025;   // two 5% steps: 0.95 x 0.95
+  // The ramp both the fade and the mark ride, so they are one move. Edges,
+  // not a lerp: smooth() is a smoothstep, so the mark is fully there by
+  // the time open reaches 0.75 and the waves are fully down with it.
+  const SOLO_MARK0 = 0.15, SOLO_MARK1 = 0.75;
+
+  // Does this slot hold a project the view will actually open? The phone
+  // asks a narrower question than the desktop does, and everything that
+  // paces the carousel -- which orbs get evened, which stay pinned, which
+  // may be chosen -- has to ask the SAME one. Ask it in only some of them
+  // and the sphere spaces six while the chooser still reaches for seven,
+  // which is a gap in the rotation where nothing opens.
+  function holding(d) {
+    return !!(d && d.holds && !(solo() && SOLO_SKIP.indexOf(d.pic) >= 0));
+  }
+
   function evenTurns() {
     if (!ringNow) return;
     const hs = [];
     for (let k = 0; k < orbU.length && k < ringNow.length; k++) {
-      if (ringNow[k] && ringNow[k].holds) hs.push(k);
+      if (holding(ringNow[k])) hs.push(k);
     }
     if (hs.length < 2) return;
     const az = {};
@@ -3060,7 +3247,7 @@
     if (!ringNow) return;
     const n = orbU.length;
     const pin = [];
-    for (let k = 0; k < n; k++) pin[k] = !!(ringNow[k] && ringNow[k].holds);
+    for (let k = 0; k < n; k++) pin[k] = holding(ringNow[k]);
     // Chord distance, not arc: both are monotonic in the angle and this
     // one needs no trigonometry inside the loop.
     const REACH = 0.95;   // closer than this and a pair pushes apart
@@ -3297,7 +3484,19 @@
       // ...which the globe may overrule, since a bubble that is open is
       // the one being looked at and no longer really part of the sphere.
       const op2 = openEase(shown[k]);
-      const gr = ob + (d.r * SW * HOVER - ob) * op2;
+      // ...and on a phone it does not grow at all. ob already carries the
+      // depth, so the open one still breathes with the perspective as it
+      // comes round, which is the sphere's doing and not the opening's.
+      // SOLO_OPEN and the HOVER factor below it stop applying here; they
+      // are still what the desktop and the wide-phone field use.
+      // ...and on a phone it swells by a fifth and no more. ob already
+      // carries the depth, so the open one still breathes with the
+      // perspective as it comes round, and the fifth rides on op2 so it
+      // arrives with the opening rather than snapping on. SOLO_OPEN and
+      // the HOVER factor below it stop applying here; they are still what
+      // the desktop and the wide-phone field use.
+      const gr = solo() ? ob * (1 + SOLO_SWELL * op2)
+                        : ob + (d.r * SW * HOVER - ob) * op2;
       const kk = Z <= -LIMB ? 0
                : Z >=  LIMB ? 1
                : (Z + LIMB) / (2 * LIMB);
@@ -3430,7 +3629,7 @@
           let front = -2;
           for (let k = 0; k < ringNow.length; k++) {
             const p = place[k];
-            if (!p || orbOf[k] < 0 || !ringNow[k].holds) continue;
+            if (!p || orbOf[k] < 0 || !holding(ringNow[k])) continue;
             // fz, not z. Picking the orb NEAREST the glass sounds like the
             // same thing and is not: the orbs sit on a sunflower spiral
             // over every latitude, and one near a pole travels a small
@@ -3835,8 +4034,18 @@
   }
 
   function morphDot(ctx, d, open, SW, t, g, im, op, R, A) {
-    const fill = smooth(MORPH_FILL0, MORPH_FILL1, open);
-    const tint = smooth(MORPH_TINT0, MORPH_TINT1, open);
+    // On a phone the bubble does not morph. fill is what merges the
+    // strokes into a solid disc and tint is what fades a face in over it,
+    // and the phone wants neither: its open bubble is the SAME wave
+    // sphere as the nineteen around it, only bigger and wearing a mark.
+    // Holding both at zero also takes out, by arithmetic rather than by
+    // another gate, the glass rim (drawn at fill), the cover (painted at
+    // tint) and the screen texture (laid at tint) -- so there is one
+    // place that decides this, not four.
+    const fill = solo() ? 0 : smooth(MORPH_FILL0, MORPH_FILL1, open);
+    const tint = solo() ? 0 : smooth(MORPH_TINT0, MORPH_TINT1, open);
+    // 0 unless this is the phone's open one, 1 when it is fully open.
+    const show = solo() ? smooth(SOLO_MARK0, SOLO_MARK1, open) : 0;
     const amt0 = gl().wave;
     // The wave goes out as the strokes merge. Kept on, it would be
     // modulating the widths of columns whose whole job by then is to meet
@@ -3848,6 +4057,27 @@
     ctx.beginPath();
     ctx.arc(d.x, d.y, R, 0, Math.PI * 2);
     ctx.clip();
+
+    // A ground of its own, under the phone's open one only. Its waves are
+    // down at SOLO_WAVE, which left it see-through: the orbs behind it
+    // read straight through the disc and crossed the mark, so the thing
+    // on show was the one you could see other things inside. The page's
+    // own ground, at the same ramp, gives it an opaque disc to be faint
+    // ON. Clipped already, so the rect is a circle; and painted at the
+    // ramp rather than flat, or a closed orb would carry a hard disc the
+    // instant the carousel reached it.
+    if (show > 0) {
+      const ag = ctx.globalAlpha, fs = ctx.fillStyle;
+      ctx.globalAlpha = ag * show;
+      ctx.fillStyle = themeSkin().ground;
+      ctx.fillRect(d.x - R, d.y - R, R * 2, R * 2);
+      ctx.globalAlpha = ag;
+      // Put it back. The strokes below are laid with the same ctx.fill(),
+      // and leaving the ground on the brush painted them in the ground's
+      // own colour -- not faint, gone, and measurably so: every pixel in
+      // the disc came back at the page's luma to the unit.
+      ctx.fillStyle = fs;
+    }
 
     ctx.beginPath();
     picStrokes(ctx, d.x, d.y, R, g, 1, t, amt, fill);
@@ -3863,7 +4093,13 @@
     // still a dot, nothing at all once the disc it would sit under has
     // arrived. A picture is opaque and hides it either way, so only the
     // logo pays for this.
-    const under = gl().bubble === 'logo' ? op * (1 - tint) : op;
+    // How much of the sphere is left under the mark. On a phone the open
+    // one goes down to SOLO_WAVE on the same ramp the mark comes up on,
+    // so the ball thins out exactly as the mark lands on it -- the mark
+    // is then the only solid thing in the disc and needs nothing drawn
+    // around it to be read. The other eighteen are at full strength.
+    const under = (gl().bubble === 'logo' ? op * (1 - tint) : op)
+                * (1 - (1 - SOLO_WAVE) * show);
     if (under < 1) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * under;
                      ctx.fill(); ctx.globalAlpha = a0; } else { ctx.fill(); }
     ctx.clip();
@@ -3881,6 +4117,10 @@
     // a ball, so it arrives exactly as fast as there is a solid disc for
     // it to sit on.
     glassOver(ctx, d.x, d.y, R, fill * A);
+    // The phone's mark, on top of the sphere and under nothing. Brought
+    // in on its own ramp rather than on `open` raw, so it arrives with
+    // the swell instead of the instant the carousel picks this one.
+    if (solo()) soloMarkOver(ctx, d.pic, d.x, d.y, R, show * A);
     // Inside the rim, under the trim: the beam glows inward and is cut off
     // at the edge, the way the original is clipped to its card.
     if (beamGo()) beamRing(ctx, d.x, d.y, R, open, t, A);
@@ -4246,6 +4486,17 @@
       // a near one — are not wanted here.
       let order = ringNow.map((_, k) => k);
       if (globeT > 0.002) order.sort((a, b) => place[a].z - place[b].z);
+      // On a phone the one on show goes last, whatever its depth. It is
+      // picked on fz, which divides the latitude out, so the orb facing
+      // you is often NOT the orb with the largest z -- and back-to-front
+      // by z then draws some near neighbour over the top of it. Giving it
+      // an opaque ground only fixed what was behind it; this is what was
+      // in front. Depth still orders the other eighteen among themselves.
+      if (solo()) {
+        let top = -1, best = 0;
+        for (const k of order) if (shown[k] > best) { best = shown[k]; top = k; }
+        if (top >= 0) { order = order.filter((k) => k !== top); order.push(top); }
+      }
 
       for (const k of order) {
         const open = shown[k];

@@ -124,6 +124,7 @@ body > .dialkit-root { position: fixed; top: 0; left: 0; }
    at the same 10%, but the drop shadow does not: 45% black under a white
    pill on a near-white page is a bruise, where on the dark page it was
    just lift. */
+
 :root{--tip-bg:#fff;--tip-edge:rgba(0,0,0,.10);--tip-fg:#16181a;
   --tip-fg2:rgba(0,0,0,.60);--tip-shadow:rgba(0,0,0,.14);
   --tip-chip:rgba(0,0,0,.06);--dot-gamma:1.55;--dot-ink:1.5}
